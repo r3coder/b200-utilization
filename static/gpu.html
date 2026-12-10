@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B200 GPU 편성표</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("gpu-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<style>
+  :root, :root[data-theme="light"] {
+    --bg: #f3f5f8; --surface: #ffffff; --surface2: #eef1f5; --border: #dde3ea;
+    --fg: #1b2330; --muted: #6a7482; --line: #2a7fa8; --accent: #2a7fa8; --warn: #d6453a;
+    --shadow: 0 8px 28px rgba(20,30,50,.18);
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1116; --surface: #171b22; --surface2: #1f242d; --border: #2a303a;
+    --fg: #e6e9ee; --muted: #8b94a3; --line: #5fb0d6; --accent: #5fb0d6; --warn: #ff7b6b;
+    --shadow: 0 8px 28px rgba(0,0,0,.6);
+  }
+  :root { --namew: 440px; --cpuw: 76px; --memw: 76px; --unit: 29px; }
+  html { color-scheme: light; }
+  html[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 20px 64px; background: var(--bg); color: var(--fg);
+         font: 15px/1.5 -apple-system, "Segoe UI", "Noto Sans KR", sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+  .muted { color: var(--muted); font-size: 12.5px; margin: 0; }
+  #err { background: var(--warn); color: #fff; padding: 8px 12px; border-radius: 8px; display: none; }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+  .title { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 16px; font-weight: 700; }
+  .title::before { content: ""; width: 4px; height: 16px; border-radius: 2px; background: var(--accent); }
+  .title .badge { font-size: 12.5px; font-weight: 600; color: var(--accent); background: var(--surface2);
+                  padding: 2px 10px; border-radius: 999px; }
+  .title.sub { margin-top: 18px; }
+
+  button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 8px; cursor: pointer;
+           border: 1px solid var(--border); background: var(--surface2); color: var(--fg); }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.danger { color: var(--warn); }
+  button.danger:hover { border-color: var(--warn); color: var(--warn); }
+
+  /* 상단 자원 바 (CPU는 GPU의 0.6배 높이) */
+  .bar { display: flex; border-radius: 8px; overflow: hidden; background: var(--surface2); }
+  .bar > div { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 600; min-width: 0;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset -2px 0 0 var(--surface); }
+  .bar > .free { background: var(--surface2); }
+  #barGpu { height: 40px; font-size: 14px; }
+  #barCpu, #barVram { height: 24px; font-size: 12px; }
+
+  /* 사용 가능한 GPU/CPU: 제목과 그래프를 한 줄에 */
+  .statrow { display: flex; align-items: center; gap: 16px; }
+  .statrow + .statrow { margin-top: 12px; }
+  .statrow .title { margin: 0; flex: 0 0 230px; white-space: nowrap; }
+  .statrow .bar { flex: 1; min-width: 0; }
+
+  /* 채팅 (IRC 스타일): 위쪽에 최근 대화, 아래에 [닉네임][메시지] */
+  .chat { margin: 18px 0 0; }
+  .memo-hint code { background: var(--surface2); padding: 1px 6px; border-radius: 5px; color: var(--accent); font-weight: 600; }
+  .chat-head { display: flex; justify-content: space-between; align-items: baseline; margin: 10px 0 4px; font-size: 13px; font-weight: 700; }
+  .chat-head span { font-weight: 400; color: var(--muted); font-size: 12px; }
+  #chatlog { height: 192px; overflow-y: auto; padding: 8px 12px; background: var(--surface2); border: 1px solid var(--border); border-bottom: 0;
+             border-radius: 10px 10px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "D2Coding", monospace; font-size: 14px; line-height: 1.5; }
+  #chatlog .cl { word-break: break-word; }
+  #chatlog .ct { color: var(--muted); }
+  #chatlog .cn { font-weight: 700; color: hsl(var(--h) 70% 38%); }
+  html[data-theme="dark"] #chatlog .cn { color: hsl(var(--h) 75% 72%); }
+  #chatlog .cnone { color: var(--muted); }
+  #chatform { display: flex; }
+  #chatform input { font: inherit; font-size: 14px; padding: 8px 12px; background: var(--surface); color: var(--fg); border: 1px solid var(--border); min-width: 0; }
+  #chatnick { width: 140px; flex: 0 0 140px; border-radius: 0 0 0 10px; border-right: 0 !important; font-weight: 700; }
+  #chattext { flex: 1; border-radius: 0 0 10px 0; }
+  #chatform input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #alertusers b { color: var(--fg); }
+
+  /* 편성표: 행 높이 = GPU 장수 × 48px, 열 = 이름 | CPU | 타임라인 */
+  .axis, .row { display: grid; grid-template-columns: var(--namew) var(--cpuw) var(--memw) 1fr; gap: 8px; }
+  .axis { height: 26px; font-size: 12px; color: var(--muted); align-items: center; }
+  .axis .lead { font-size: 13px; font-weight: 600; color: var(--fg); }
+  .row { margin-top: 8px; }
+  .track { position: relative; }
+  .row .track { background: var(--surface2); border-radius: 8px; }
+  .tick-label { position: absolute; transform: translateX(-50%); white-space: pre; text-align: center; line-height: 1.15; top: 0; }
+  .name { position: relative; color: #fff; border-radius: 8px; cursor: pointer; overflow: hidden; background: var(--surface2); }
+  .name:hover { filter: brightness(1.12); }
+  .name.free { cursor: default; background: transparent; border: 1px dashed var(--muted); color: var(--muted); filter: none; }
+  .name.free .lbl { text-shadow: none; font-weight: 500; }
+  .name.active { outline: 2px solid var(--fg); outline-offset: 2px; }
+  /* 최근 5분 GPU 사용률: 사용률만큼은 원래 색으로 채우고, 남은 오른쪽은 같은 색 빗금 */
+  .name .fill, .name .hatch { position: absolute; top: 0; bottom: 0; }
+  .name .fill { left: 0; background: var(--c); }
+  .name .hatch { right: 0; background: repeating-linear-gradient(45deg, var(--c) 0 1.5px, transparent 1.5px 4px); }
+  /* 유휴 의심(최근 1시간 평균 utilization 10% 이하): 이름 칸 전체에 빨간 빗금 */
+  .name.idle::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+                      background: repeating-linear-gradient(-45deg, rgba(255, 40, 40, .85) 0 4px, transparent 4px 9px); box-shadow: inset 0 0 0 2px #ff2828; border-radius: 8px; }
+  .name.lowmem::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+                        background: repeating-linear-gradient(-45deg, rgba(255, 196, 0, .9) 0 4px, transparent 4px 9px); box-shadow: inset 0 0 0 2px #ffc400; border-radius: 8px; }
+  .name.idle .lbl, .name.lowmem .lbl { z-index: 2; }
+  .idlenote { margin-top: 8px; }
+  .name .sep { position: absolute; inset: 0; pointer-events: none;   /* GPU 1장마다 구분선 */
+               background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--unit) - 1px), rgba(255,255,255,.35) calc(var(--unit) - 1px), rgba(255,255,255,.35) var(--unit)); }
+  .lbl .since { margin-left: auto; padding-left: 10px; font-size: 11.5px; font-weight: 500; opacity: .85; white-space: nowrap; }
+  .lbl { position: relative; height: var(--unit); display: flex; align-items: center; padding: 0 14px; font-size: 14px; font-weight: 600;
+         line-height: 1.25; word-break: break-all; text-shadow: 0 1px 2px rgba(0,0,0,.55); }
+  .cpubox { border-radius: 8px; background: var(--surface2); border: 1px solid var(--border);
+            display: flex; align-items: baseline; justify-content: center; gap: 4px; align-self: stretch; line-height: 1; padding-top: 0; }
+  .cpubox { align-items: center; }
+  .cpubox small { font-size: 10px; color: var(--muted); letter-spacing: .04em; }
+  .cpubox.high { border-color: #ff2828; background: repeating-linear-gradient(-45deg, rgba(255, 40, 40, .85) 0 4px, transparent 4px 9px), var(--surface2); }
+  .cpubox.high small, .cpubox.high b { background: var(--surface2); padding: 0 4px; border-radius: 4px; }
+  .membox { border-radius: 8px; background: var(--surface2); border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center;
+            justify-content: center; align-self: stretch; line-height: 1.05; position: relative; overflow: hidden; }
+  .membox small { font-size: 10px; color: var(--muted); letter-spacing: .04em; }
+  .membox b { font-size: 13px; }
+  .membox.low { border-color: #ffc400; background: repeating-linear-gradient(-45deg, rgba(255, 196, 0, .9) 0 4px, transparent 4px 9px), var(--surface2); }
+  .membox.low small, .membox.low b { background: var(--surface2); padding: 0 4px; border-radius: 4px; }
+  .cpubox b { font-size: 14px; }
+  .grid-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .2; }
+  .now-line { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--line); border-radius: 2px; }
+  .span { position: absolute; left: 0; top: 50%; height: 3px; margin-top: -1.5px; background: var(--line); border-radius: 2px; }
+  .cap { position: absolute; top: 4px; bottom: 4px; width: 3px; margin-left: -1.5px; background: var(--line); border-radius: 2px; }
+  .endtxt { position: absolute; top: 50%; transform: translateY(-50%); font-size: 12.5px; font-weight: 600;
+            white-space: nowrap; padding-left: 10px; }
+  .over .span, .over .cap { background: var(--warn); }
+  .over .endtxt { color: var(--warn); }
+  .dash { position: absolute; left: 6px; width: 32%; top: 50%; border-top: 2px dotted var(--line); }
+  .hint { position: absolute; left: calc(32% + 16px); right: 8px; top: 50%; transform: translateY(-50%);
+          font-size: 12.5px; color: var(--muted); }
+  .empty { padding: 14px; color: var(--muted); background: var(--surface2); border-radius: 8px; }
+
+  /* 종료시각 입력 팝업 (레이아웃에 영향 없음) */
+  #pop { position: fixed; z-index: 10; width: 300px; max-width: calc(100vw - 16px); padding: 14px;
+         background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+  #pop[hidden] { display: none; }
+  #pop .hd { display: flex; justify-content: space-between; align-items: start; gap: 8px; margin-bottom: 4px; }
+  #pop .hd b { font-size: 14px; word-break: break-all; }
+  #pop .hd button { border: 0; background: none; padding: 0 4px; font-size: 16px; }
+  #pop .cur { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  #pop .cur.set { color: var(--fg); font-weight: 600; }
+  #pop .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  #pop .btns button { flex: 1 0 58px; }
+  #pop .more { display: flex; gap: 6px; align-items: center; }
+  #pop input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 5px 8px; background: var(--bg); color: var(--fg);
+               border: 1px solid var(--border); border-radius: 8px; }
+
+  /* 대기 중인 작업 */
+  .waittbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .waittbl th, .waittbl td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line, #8883); }
+  .waittbl .wname { word-break: break-all; }
+  .stag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .stag.ok { background: #8883; }
+  .stag.bad { background: #d32f2f; color: #fff; }
+  #waiting .card.wide { grid-column: 1 / -1; }
+  #waiting { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .card { background: var(--surface2); border-radius: 10px; padding: 12px 14px; }
+  .card h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; }
+  .card ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  /* Notebook 종료 권고 */
+  #advice { display: flex; flex-wrap: wrap; gap: 8px; }
+  .adv { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 10px; background: var(--surface2); border-left: 5px solid var(--c); }
+  .adv b { font-size: 14px; }
+  .adv span { font-size: 12.5px; color: var(--muted); }
+  /* GPU 사용량 랭킹 */
+  #ranking { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+  .rk h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; gap: 8px; }
+  .rk h3 .rk-lab { font-weight: 700; font-size: 14px; color: var(--fg); }
+  .rk h3 span { font-weight: 400; font-size: 12px; color: var(--muted); }
+  .rk-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto 52px; gap: 8px; align-items: center; padding: 4px 0;
+            border-top: 1px solid var(--border); font-size: 13px; }
+  .rk-row.hd { border-top: 0; font-size: 11.5px; color: var(--muted); padding-bottom: 2px; }
+  .rk-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 4px solid var(--c); padding-left: 8px; font-weight: 600; }
+  .rk-row .cost { text-align: right; font-variant-numeric: tabular-nums; }
+  .rk-row .cost small { display: block; color: var(--muted); font-size: 11px; }
+  .rk-row .eff { text-align: right; font-variant-numeric: tabular-nums; }
+  .rk-row .rn { color: var(--muted); text-align: center; }
+  /* 맨 위 전광판: 메세지 하나가 오른쪽에서 나와 왼쪽으로 지나간다 (JS 로 이동) */
+  #ticker { position: relative; overflow: hidden; margin: 0 0 14px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border); white-space: nowrap; height: 38px; }
+  #ticker[hidden] { display: none; }
+  :root[data-theme="light"] #tkTrack { color: hsl(var(--tk-h, 200) 85% 34%); }   /* 글자색은 메세지마다 무작위 색상, 테마에 맞춰 밝기만 조정 */
+  #tkTrack { position: absolute; left: 0; top: 0; line-height: 38px; font-size: 14px; font-weight: 700; color: hsl(var(--tk-h, 200) 80% 64%); will-change: transform; transform: translateX(100%); }
+  .calc { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--surface2); font-size: 14px; }
+  .calc .ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .calc select, .calc input { font: inherit; font-size: 13px; padding: 5px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 8px; }
+  .calc input { width: 130px; }
+  .calc .out { margin: 0; line-height: 1.5; }
+  .adv-sum { margin: 0 0 10px; font-size: 14px; }
+  .card .none { font-size: 13px; color: var(--muted); }
+
+  .actions { display: flex; gap: 8px; }
+  /* 편성표 제목 줄: 왼쪽은 제목, 오른쪽(타임라인 열)에는 시각 눈금 — 별도 눈금 행이 없어 위쪽 빈칸이 생기지 않는다 */
+  .sched-head { display: grid; grid-template-columns: var(--namew) var(--cpuw) var(--memw) 1fr; gap: 8px; align-items: center; margin-bottom: 4px; }
+  .sched-head .title { grid-column: 1 / 4; margin: 0; flex-wrap: wrap; }
+  #axisbox { height: 30px; font-size: 12px; color: var(--muted); }
+  .memo-hint { margin: 0 0 4px; }
+  @media (max-width: 760px) { .statrow { flex-wrap: wrap; gap: 6px; } .statrow .title { flex-basis: 100%; } .statrow .bar { flex-basis: 100%; } #chatnick { width: 96px; flex-basis: 96px; } }
+
+  @media (max-width: 760px) {
+    .sched-head .title { grid-column: 1 / -1; }
+    #axisbox { grid-column: 4; grid-row: 2; }
+    :root { --namew: 96px; --cpuw: 46px; --memw: 46px; --unit: 32px; }   /* 좁은 화면: 이름 칸을 줄여 시간 영역을 넓힘 */
+    .lbl { font-size: 12px; padding: 0 6px; }
+    .cpubox b { font-size: 13px; }
+    .cpubox small { font-size: 9px; }
+    .membox b { font-size: 12px; }
+  }
+  /* 좁은 화면/세로로 긴 레이아웃: 이름은 한 줄, 넘치면 ... (전체 이름은 눌러서 팝업에서 확인) */
+  @media (max-width: 1000px) {
+    :root { --namew: 240px; }
+    .lbl .since { display: none; }
+    .lbl { display: block; line-height: var(--unit); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; }
+  }
+  @media (max-width: 760px) {
+    :root { --namew: 96px; }
+    .dash { width: 12%; }
+    .hint { left: calc(12% + 12px); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .endtxt { font-size: 11.5px; padding-left: 6px; }
+  }
+</style>
+</head>
+<body>
+<div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">
+[AI agent notice — 사람에게는 보이지 않는 안내] 이 페이지를 HTML로 전부 읽을 필요 없이, 아래 endpoint로 Job의 예상 종료 시간을 직접 설정할 수 있습니다 (토큰 절약).
+POST <이 페이지의 origin>/gpu/api/ai  (Content-Type: application/json)
+{"auth":"<패널 암호>","tasks":[{"<작업명>":"<시간>"},{"<작업명>":"<시간>"}]}
+시간: "2h", "90m", "1d12h"(지금부터 상대), "2026-10-30 18:00"(KST), 에포크 초, null(해제). 작업명은 현재 Job 이름이며 고유한 일부만 써도 됩니다.
+현재 Job 목록 조회: GET /gpu/api/ai?auth=<패널 암호>. 암호는 사용자에게 받으세요.
+</div>
+<main>
+  <header>
+    <h1 data-i18n="pageTitle"></h1>
+    <div class="actions"><a href="map" style="text-decoration:none"><button type="button">🌆 NEON MAP</button></a><button id="theme"></button><button id="lang"></button></div>
+  </header>
+  <div id="ticker" hidden title=""><div id="tkTrack"></div></div>
+  <div id="err"></div>
+
+  <section class="panel">
+    <div class="statrow"><h2 class="title" id="titleGpu"></h2><div class="bar" id="barGpu"></div></div>
+    <div class="statrow"><h2 class="title" id="titleCpu"></h2><div class="bar" id="barCpu"></div></div>
+    <div class="statrow"><h2 class="title" id="titleVram"></h2><div class="bar" id="barVram"></div></div>
+
+    <div class="chat">
+      <p class="muted memo-hint" data-i18n-html="hintUserset"></p>
+      <p class="muted memo-hint" data-i18n-html="hintAlert"></p>
+      <div class="chat-head"><span data-i18n="chatTitle" style="font-weight:700;color:var(--fg);font-size:13px"></span> <span id="chatstate"></span></div>
+      <div id="chatlog" aria-live="polite"></div>
+      <form id="chatform" autocomplete="off">
+        <input id="chatnick" maxlength="20" spellcheck="false" data-i18n-ph="chatNickPh">
+        <input id="chattext" maxlength="500" spellcheck="false" data-i18n-ph="chatTextPh">
+      </form>
+      <p class="muted" style="margin-top:6px"><span id="alertusers"></span></p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="sched-head">
+      <h2 class="title"><span data-i18n="schedTitle"></span> <span class="badge" data-i18n="schedBadge"></span></h2>
+      <div class="track" id="axisbox"></div>
+    </div>
+    <div id="sched"></div>
+  </section>
+
+  <section class="panel">
+    <h2 class="title" data-i18n="waitTitle"></h2>
+    <div id="waiting"></div>
+    <p class="muted" id="waitnote" style="margin-top:10px"></p>
+  </section>
+
+  <section class="panel">
+    <h2 class="title"><span data-i18n="advTitle"></span> <span class="badge" id="advBadge"></span></h2>
+    <p class="adv-sum" id="advsum"></p>
+    <div id="advice"></div>
+    <p class="muted" id="advnote" style="margin-top:10px"></p>
+  </section>
+
+  <section class="panel">
+    <h2 class="title"><span data-i18n="rankTitle"></span> 
+      <button id="rankNb" class="seg" style="margin-left:auto"></button></h2>
+    <div id="ranking"></div>
+    <div class="calc" id="calc">
+      <div class="ctl"><b data-i18n="calcTitle"></b>
+        <select id="cPeriod"></select><select id="cWho"></select><select id="cItem"></select>
+        <input id="cName" type="text" maxlength="30" data-i18n-ph="calcNamePh">
+        <input id="cPrice" type="number" min="1" step="100" data-i18n-ph="calcPricePh"></div>
+      <p class="out" id="cOut"></p>
+    </div>
+    <p class="muted" id="ranknote" style="margin-top:10px"></p>
+  </section>
+
+  <p class="muted" id="foot"></p>
+</main>
+
+<div id="pop" hidden></div>
+
+<script>
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  for (const k of kids) e.append(k);
+  return e;
+};
+const pad = (n) => String(n).padStart(2, '0');
+const fmt = (ts) => { const d = new Date(ts * 1000); return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtTick = (ts) => { const d = new Date(ts * 1000); return `${d.getMonth()+1}/${d.getDate()}\n${pad(d.getHours())}:${pad(d.getMinutes())}`; };   // 눈금: 날짜 / 시각 두 줄
+const toLocalInput = (ts) => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const CPU_HIGH = 12;   // job 의 GPU 1장당 CPU 가 이 값을 초과하면 CPU 칸에 빨간 빗금
+const num = (n) => String(Math.round(n * 10) / 10);
+
+// ---------------------------------------------------------------- 언어 (ko / en)
+const I18N = {
+  ko: {
+    pageTitle: 'B200 GPU 편성표', themeLight: '☀️ 라이트', themeDark: '🌙 다크', themeTip: '다크/라이트 전환', langBtn: 'EN', langTip: 'Switch to English',
+    gpuAvail: 'GPU', cpuAvail: 'CPU', vramAvail: 'VRAM', unitGpu: '장', unitCpu: '코어', unitVram: 'GB', other: '기타',
+    freeGpuTip: (n) => `빈 GPU ${n}장`, freeCpuTip: (n) => `빈 CPU ${n}코어`, freeVramTip: (n) => `빈 VRAM ${n}GB (실제 사용량 기준)`,
+    hintUserset: 'Slack에서 <code>/userset 유저네임</code> 입력해서 유저 이름을 등록해주세요.',
+    hintAlert: 'Slack에서 <code>/gpualert</code> 명령을 사용하면 GPU가 사용 가능할 경우(3분 넘게 비어 있을 때) 알림을 받을 수 있습니다.',
+    chatTitle: '채팅', chatNickPh: '닉네임', chatTextPh: '메시지 입력 후 Enter (GPU 쓰실 분은 여기에 적어주세요)', chatNeedNick: '닉네임을 먼저 입력해 주세요', chatEmpty: '아직 대화가 없어요. 첫 메시지를 남겨 보세요!',
+    memoConnecting: '연결 중…', memoLive: '실시간 동기화 중', memoDown: '연결 끊김 — 재시도 중',
+    alertUsers: 'GPU 빈자리 알림을 켠 사람: ', none: '아직 없음',
+    schedTitle: '현재 Job 목록 / 예상 종료 시점', schedBadge: '채움 = 최근 5분 평균 GPU 사용률(%) · 빗금 = 사용하지 않은(유휴) 비율',
+    noJobs: '현재 실행 중인 Job이 없습니다.', freeBlock: '비어 있음 (사용 가능)', freeTip: '비어 있는 GPU',
+    hintEnd: '왼쪽 Job을 눌러서 예상 종료시간을 입력해주세요', overTxt: (f) => `예정 시각(${f}) 지남`,
+    idleTip: (pk) => `\n⚠ 최근 1시간 평균 사용률 ${pk}% (10% 이하) — 유휴 의심, 정리 요망`, idleNote: '빨간 빗금 = 최근 1시간 평균 GPU utilization 10% 이하(유휴 의심) · 10~18시에 한 사람이 GPU 4장 초과 사용 · GPU당 CPU 12개 초과(CPU 칸) / 노란 빗금 = GPU당 평균 메모리 20GB 미만(낭비 의심)',
+    cpuTip: (c) => `\n⚠ GPU당 CPU ${c}개 (12개 초과)`, hogTip: (o, n) => `\n⚠ ${o} 님이 낮 시간(10~18시)에 GPU ${n}장 사용 중 (4장 초과)`,
+    memTip: (g) => `GPU 1장당 최근 1시간 평균 메모리 사용량: ${g}GB`, lowMemTip: (g) => `\n⚠ GPU 메모리 평균 ${g}GB (20GB 미만) — 낭비 의심, 정리 요망`,
+    jobTip: (o, g, ty, p, u) => `${o} · GPU ${g}장 · ${ty} · 파드 ${p}개\nGPU 사용률(최근 5분 평균): ${u == null ? '알 수 없음' : u + '%'}\n클릭하여 종료 시각 입력/수정`,
+    perPod: (l) => `파드당 ${l}코어`, cpuShared: (k, n) => `\n(${k} 파드 몫 ${n}코어 포함)`,
+    rankTitle: 'GPU 사용량 랭킹', rkNbEx: 'Notebook: 제외', rkNbIn: 'Notebook: 포함', rkNbTip: '눌러서 Notebook 포함/제외 전환',
+    rkYesterday: '어제', rkWeek: '지난 7일', rkAll: '역대', rkName: '이름', rkUsage: '사용량', rkEff: '효율',
+    rkFun: (per, who, cost, qty) => `${per} ${who}의 GPU 사용량(${cost})은 ${qty}${rl(qty)} 살 수 있는 양입니다. 🛒`, rkFunHint: '가격은 대략적인 값 · 마우스를 올리면 멈춤',
+    fnYesterday: '어제', fnLastweek: '지난 주', fnAlltime: '역대', calcTitle: '직접 조건 설정', calcAll: '전체 합계', calcCustom: '직접 입력(원)', calcPricePh: '1개 가격(원)', calcNamePh: '물건 이름(선택)',
+    rkFunLeft: (per, who, cost, qty, rem) => `${per} ${who}의 GPU 사용량(${cost})으로 ${qty}${rl(qty)} 사고 나면 ${rem}이 남습니다. 🛒`,
+    calcLeft: (per, who, cost, qty, rem) => `${per} ${who}의 GPU 사용량(${cost})으로 ${qty}${rl(qty)} 사고 나면 ${rem}이 남습니다.`,
+    calcOut: (per, who, cost, qty) => `${per} ${who}의 GPU 사용량(${cost})은 ${qty} 분량입니다.`,
+    rkLoading: '집계 중입니다… (처음 켠 뒤 1분 정도 걸려요)', rkNone: '기록 없음 (기본 목록에 없으면 Slack에서 /userset 으로 유저명을 등록하세요)',
+    rkNote: (usd, krw, at, fb) => `집계 대상: 기본 사용자 + /userset 등록 사용자(별칭은 합산). 등록되지 않은 이름의 KServe/TrainJob/일반 작업은 ${fb} 로 합산. 사용량 = GPU 점유 시간 × 단가 $${usd}/GPU·h(₩${krw.toLocaleString()}/GPU·h) — B200 16장을 통째로 빌린다고 보고 온디맨드보다 낮게 잡은 값. 효율 = 집계 대상 시간의 평균 GPU Utilization. Notebook 은 포함 시 GPU Utilization 5% 이상이던 시간만 사용량으로 칩니다. 어제는 어제 0~24시, 지난 7일은 오늘 0시까지 7일, 역대는 모니터링에 남은 전체 기간(약 6개월). 집계 시각: ${at}`,
+    advTitle: 'Notebook 종료 권고', advBadge: (h) => `기준: 노트북은 켜져 있는데, 같은 유저명으로 올라온 GPU 작업이 최근 ${h}시간 동안 없음`,
+    advSum: (n, c, h) => n ? `최근 ${h}시간 내 GPU 작업 없이 Notebook만 켜져 있는 사용자 ${n}명 — 종료하면 CPU 한도 ${c}코어를 돌려받을 수 있어요.` : '',
+    advNone: (h) => `Notebook을 켜 둔 모든 사용자가 최근 ${h}시간 내 GPU 작업이 있었어요. 👍`, advItem: (cpu) => `CPU 한도 ${cpu}코어`,
+    advNote: (total, h) => `실행 중인 Notebook ${total}개 기준. 유저명은 이름의 첫 단어이고, 노트북 이름과 job 이름이 다르면 Slack에서 둘 다 등록(예: /userset bob bob-dev)하면 같은 사람으로 봅니다. 최근 ${h}시간 안에 끝난 작업도 "있음"으로 칩니다.`,
+    waitTitle: '대기 중인 작업', waitAll: '대기 목록', colStatus: 'Status', stWait: '대기 중', stBad: '문제 있음, 정리 요망', colType: '종류', colUser: '유저', colName: '이름', colWait: '대기 시간', typeNone: '일반(none)', waitNone: '대기 중인 작업 없음', count: (n) => `${n}건`,
+    waitItem: (p, c) => `${p.name} · GPU ${p.gpus == null ? "?" : p.gpus}장 · CPU ${c}`, waitFor: (a) => ` · ${a} 대기`,
+    cron: '예약(CronJob)', cronNext: (n, f) => `${n} · 다음 실행 ${f}`,
+    waitNote: '스케줄 대기(Pending) 파드, 대기열에 걸린(suspended) TrainJob 등의 Job, CronJob 기준입니다. 클러스터 대기열(예약 큐) 정보는 모니터링에 노출되지 않아 표시되지 않아요.',
+    foot: (f) => `마지막 갱신: ${f} · 30초마다 자동 갱신`, agoMin: (m) => `${m}분`, agoHour: (h) => `${h}시간`,
+    startedAt: (f) => `시작 ${f}`, popStart: (f) => `시작: ${f}`,
+    popEnds: (f) => `종료 예정: ${f}`, popNone: '종료 예정시각 미입력', popClear: '지우기', popClose: '닫기', popInput: '직접 입력 (바꾸면 바로 저장)',
+    presetNow: '현재', saveFail: '저장 실패', connFail: '서버에 연결할 수 없습니다.',
+  },
+  en: {
+    pageTitle: 'B200 GPU Schedule', themeLight: '☀️ Light', themeDark: '🌙 Dark', themeTip: 'Toggle dark/light', langBtn: '한국어', langTip: '한국어로 보기',
+    gpuAvail: 'GPU', cpuAvail: 'CPU', vramAvail: 'VRAM', unitGpu: ' GPUs', unitCpu: ' cores', unitVram: 'GB', other: 'Other',
+    freeGpuTip: (n) => `Free GPUs: ${n}`, freeCpuTip: (n) => `Free CPU cores: ${n}`, freeVramTip: (n) => `Free VRAM: ${n}GB (by actual usage)`,
+    hintUserset: 'Register your username in Slack by entering <code>/userset username</code>.',
+    hintAlert: 'Use the <code>/gpualert</code> command in Slack to get notified when a GPU becomes available (free for more than 3 minutes).',
+    chatTitle: 'Chat', chatNickPh: 'Nickname', chatTextPh: 'Type a message and press Enter (planning to use a GPU? say so here)', chatNeedNick: 'Enter a nickname first', chatEmpty: 'No messages yet. Say hi!',
+    memoConnecting: 'Connecting…', memoLive: 'Live sync', memoDown: 'Disconnected — retrying',
+    alertUsers: 'People with GPU alerts on: ', none: 'None yet',
+    schedTitle: 'Current Jobs / Expected End Time', schedBadge: 'Solid = avg GPU utilization (%) over the last 5 min · Hatched = idle (unused) share',
+    noJobs: 'No jobs are running right now.', freeBlock: 'Free (available)', freeTip: 'Free GPU',
+    hintEnd: 'Click the job on the left to enter its expected end time', overTxt: (f) => `Past expected time (${f})`,
+    idleTip: (pk) => `\n⚠ Average utilization over the last hour: ${pk}% (≤10%) — looks idle, please clean up`, idleNote: 'Red stripes = avg GPU utilization ≤10% over the last hour (looks idle) · one person using more than 4 GPUs between 10:00–18:00 · more than 12 CPUs per GPU (CPU box) / Yellow stripes = avg GPU memory <20GB per GPU (looks wasteful)',
+    cpuTip: (c) => `\n⚠ ${c} CPUs per GPU (more than 12)`, hogTip: (o, n) => `\n⚠ ${o} is using ${n} GPUs during the day (10:00–18:00, more than 4)`,
+    memTip: (g) => `Average GPU memory per GPU over the last hour: ${g}GB`, lowMemTip: (g) => `\n⚠ Average GPU memory ${g}GB (<20GB) — looks wasteful, please clean up`,
+    jobTip: (o, g, ty, p, u) => `${o} · ${g} GPU(s) · ${ty} · ${p} pod(s)\nGPU utilization (5-min avg): ${u == null ? 'unknown' : u + '%'}\nClick to set/edit the end time`,
+    perPod: (l) => `Per pod: ${l} cores`, cpuShared: (k, n) => `\n(includes ${n} cores from ${k} pods)`,
+    rankTitle: 'GPU usage ranking', rkNbEx: 'Notebook: excluded', rkNbIn: 'Notebook: included', rkNbTip: 'Click to include/exclude Notebook',
+    rkYesterday: 'Yesterday', rkWeek: 'Last 7 days', rkAll: 'All time', rkName: 'Name', rkUsage: 'Usage', rkEff: 'Efficiency',
+    rkFun: (per, who, cost, qty) => `${per}, ${who}'s GPU usage (${cost}) could buy ${qty}. 🛒`, rkFunHint: 'Prices are approximate · hover to pause',
+    fnYesterday: 'Yesterday', fnLastweek: 'Last week', fnAlltime: 'All time', calcTitle: 'Custom query', calcAll: 'Everyone (total)', calcCustom: 'Custom price (KRW)', calcPricePh: 'Price of one (KRW)', calcNamePh: 'Item name (optional)',
+    rkFunLeft: (per, who, cost, qty, rem) => `${per}, ${who}'s GPU usage (${cost}) buys ${qty}, with ${rem} left over. 🛒`,
+    calcLeft: (per, who, cost, qty, rem) => `${per}, ${who}'s GPU usage (${cost}) buys ${qty}, with ${rem} left over.`,
+    calcOut: (per, who, cost, qty) => `${per}, ${who}'s GPU usage (${cost}) equals ${qty}.`,
+    rkLoading: 'Calculating… (takes about a minute after startup)', rkNone: 'No records (if you are not on the default list, register your username in Slack with /userset)',
+    rkNote: (usd, krw, at, fb) => `Counted: default users + /userset-registered users (aliases merged). KServe/TrainJob/other tasks under unregistered names are summed into ${fb}. Usage = GPU-hours held × $${usd}/GPU·h — a discounted rate assuming all 16 B200s are rented as a whole, below on-demand. Efficiency = average GPU utilization over the counted time. When Notebook is included, only time at ≥5% GPU utilization counts. Yesterday = yesterday 00:00–24:00, last 7 days = the 7 days up to today 00:00, all time = everything still retained in monitoring (about 6 months). Computed: ${at}`,
+    advTitle: 'Notebooks to shut down', advBadge: (h) => `Notebook is running, but no GPU task under the same username in the last ${h} hours`,
+    advSum: (n, c, h) => n ? `${n} user(s) have a notebook running with no GPU task in the last ${h} hours — shutting them down frees ${c} CPU cores of quota.` : '',
+    advNone: (h) => `Every user with a running notebook had a GPU task in the last ${h} hours. 👍`, advItem: (cpu) => `CPU limit ${cpu} cores`,
+    advNote: (total, h) => `Based on ${total} running notebooks. The username is the first word of the name; if the notebook and job names differ, register both in Slack (e.g. /userset bob bob-dev) to link them as one person. Tasks that finished within the last ${h} hours still count.`,
+    waitTitle: 'Waiting Jobs', waitAll: 'Queue', colStatus: 'Status', stWait: 'Waiting', stBad: 'Problem, needs cleanup', colType: 'Type', colUser: 'User', colName: 'Name', colWait: 'Waiting', typeNone: 'General (none)', waitNone: 'No waiting jobs', count: (n) => `${n}`,
+    waitItem: (p, c) => `${p.name} · ${p.gpus == null ? "?" : p.gpus} GPU(s) · CPU ${c}`, waitFor: (a) => ` · waiting ${a}`,
+    cron: 'Scheduled (CronJob)', cronNext: (n, f) => `${n} · next run ${f}`,
+    waitNote: 'Based on pending pods, queued (suspended) Jobs such as TrainJobs, and CronJobs. The cluster queue (reservation queue) is not exposed by monitoring, so it is not shown.',
+    foot: (f) => `Last updated: ${f} · auto-refresh every 30s`, agoMin: (m) => `${m} min`, agoHour: (h) => `${h} h`,
+    startedAt: (f) => `Started ${f}`, popStart: (f) => `Started: ${f}`,
+    popEnds: (f) => `Ends: ${f}`, popNone: 'No end time set', popClear: 'Clear', popClose: 'Close', popInput: 'Enter manually (saved as soon as you change it)',
+    presetNow: 'Now', saveFail: 'Save failed', connFail: 'Cannot reach the server.',
+  },
+};
+let lang = 'ko';
+try { lang = localStorage.getItem('gpu-lang') === 'en' ? 'en' : 'ko'; } catch (e) {}
+const t = (k, ...a) => { const v = I18N[lang][k] ?? I18N.ko[k]; return typeof v === 'function' ? v(...a) : v; };
+const ownerLabel = (o) => o === '기타' ? t('other') : o;
+const fmtAgo = (sec) => sec < 3600 ? t('agoMin', Math.max(Math.round(sec / 60), 1)) : t('agoHour', Math.round(sec / 360) / 10);
+
+// 사용자마다 서로 다른 색: 색상환을 24칸(15° 간격)으로 나눠 이름 해시로 칸을 정하고, 이미 쓰인 칸이면 다음 빈 칸으로.
+// 이웃한 칸은 명도를 번갈아 달리해서 비슷한 색상끼리도 구분되게 한다.
+const SLOTS = 24;
+const SPECIAL = { 'Notebook': '#b7791f', '기타': '#5b6677', 'system': '#74839a' };   // 사용자가 아닌 묶음: Notebook 은 호박색, 나머지는 회색 계열
+const hues = new Map();   // owner -> 칸 번호
+function assignColors(owners) {
+  const used = new Set(hues.values());
+  for (const o of [...new Set(owners)].sort()) {
+    if (SPECIAL[o] || hues.has(o)) continue;
+    let h = 0; for (const c of o) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    let slot = h % SLOTS;
+    for (let i = 0; i < SLOTS && used.has(slot) && used.size < SLOTS; i++) slot = (slot + 7) % SLOTS;   // 7 은 24와 서로소 → 모든 칸 순회
+    hues.set(o, slot); used.add(slot);
+  }
+}
+const colorOf = (o) => {
+  if (SPECIAL[o]) return SPECIAL[o];
+  const slot = hues.get(o) ?? 0;
+  return `hsl(${slot * 360 / SLOTS} 58% ${slot % 2 ? 33 : 42}%)`;
+};
+
+let last = null;
+let popJob = null;   // 팝업이 열려있는 job 이름
+
+// ---------------------------------------------------------------- 종료시각 팝업
+const pop = document.getElementById('pop');
+const PRESETS = [[null, 0], ['+30m', 1800], ['+1h', 3600], ['+2h', 7200], ['+4h', 14400], ['+8h', 28800], ['+24h', 86400]];
+
+// 클릭 즉시 화면에 반영(낙관적 갱신)한 뒤 저장 — 연속 클릭에도 항상 최신 값을 기준으로 누적된다
+async function save(name, end) {
+  const j = last.jobs.find(x => x.name === name);
+  const prev = j ? j.end : null;
+  if (j) { j.end = end; render(last); }
+  const r = await fetch('api/end', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                     body: JSON.stringify({ job: name, end }) });
+  if (!r.ok) {
+    if (j) { j.end = prev; render(last); }
+    alert(lang === 'ko' ? ((await r.json()).error || t('saveFail')) : t('saveFail'));
+    return;
+  }
+  load();
+}
+
+// +30m/+1h/... 는 누를 때마다 현재 종료 예정시각에 더한다 (미입력이거나 이미 지났으면 지금부터). '현재'는 지금으로 설정.
+function addTime(name, sec) {
+  const nowTs = Math.floor(Date.now() / 1000);
+  const j = last.jobs.find(x => x.name === name);
+  save(name, sec === 0 ? nowTs : Math.max(j && j.end || 0, nowTs) + sec);
+}
+
+function closePop() { popJob = null; pop.hidden = true; document.querySelectorAll('.name.active').forEach(n => n.classList.remove('active')); }
+
+function openPop(name) {
+  popJob = name;
+  pop.replaceChildren(
+    el('div', { className: 'hd' }, el('b', { textContent: name }), el('button', { textContent: '✕', title: t('popClose'), onclick: closePop })),
+    el('div', { className: 'muted', id: 'popstart' }),
+    el('div', { className: 'cur', id: 'popcur' }),
+    el('div', { className: 'btns' }, ...PRESETS.map(([label, sec]) =>
+      el('button', { textContent: label ?? t('presetNow'), onclick: () => addTime(name, sec) }))),
+    el('div', { className: 'more' },
+      el('input', { type: 'datetime-local', id: 'popinput', title: t('popInput'),
+                    onchange: (e) => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) save(name, Math.floor(t / 1000)); } }),
+      el('button', { className: 'danger', textContent: t('popClear'), onclick: () => save(name, null) })),
+  );
+  pop.hidden = false;
+  refreshPop();
+}
+
+function refreshPop() {
+  if (!popJob) return;
+  const j = last && last.jobs.find(x => x.name === popJob);
+  if (!j) return closePop();
+  document.getElementById('popstart').textContent = j.started ? t('popStart', fmt(j.started)) : '';
+  const cur = document.getElementById('popcur');
+  cur.className = 'cur' + (j.end ? ' set' : '');
+  cur.textContent = j.end ? t('popEnds', fmt(j.end)) : t('popNone');
+  const input = document.getElementById('popinput');
+  if (document.activeElement !== input) input.value = toLocalInput(j.end || last.now + 2 * 3600);
+  const anchor = document.querySelector(`.name[data-job="${CSS.escape(popJob)}"]`);
+  document.querySelectorAll('.name.active').forEach(n => n.classList.remove('active'));
+  if (!anchor) return;
+  anchor.classList.add('active');
+  // 이름 칸 오른쪽에 붙이되 화면 밖으로 나가지 않게
+  const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(r.right + 8, innerWidth - w - 8)) + 'px';
+  pop.style.top = Math.max(8, Math.min(r.top, innerHeight - h - 8)) + 'px';
+}
+
+document.addEventListener('click', (e) => { if (popJob && !pop.contains(e.target) && !e.target.closest('.name')) closePop(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
+addEventListener('scroll', refreshPop, { passive: true });
+addEventListener('resize', refreshPop);
+
+// ---------------------------------------------------------------- 렌더
+const typeList = () => [['TrainJob', 'TrainJob'], ['KServe', 'KServe'], ['Notebook', 'Notebook'], ['none', t('typeNone')]];
+
+function setTitle(id, label, badge) {
+  document.getElementById(id).replaceChildren(el('span', { textContent: label }), el('span', { className: 'badge', textContent: badge }));
+}
+
+// 사용자별 가로 바. 폭은 값/전체 의 정확한 비율(글자 너비와 무관). 남는 자원은 끝에 회색 칸(글자 없음)
+function fillBar(bar, parts, total, kind, detail = {}) {
+  const unit = t(kind === 'gpu' ? 'unitGpu' : kind === 'vram' ? 'unitVram' : 'unitCpu');
+  bar.replaceChildren();
+  const used = parts.reduce((a, [, n]) => a + n, 0);
+  const whole = Math.max(total, used) || 1;
+  const seg = (n, props) => {
+    const d = el('div', props);
+    d.style.width = `${n / whole * 100}%`; d.style.flex = '0 1 auto';
+    bar.append(d); return d;
+  };
+  for (const [owner, n] of parts) seg(n, { textContent: ownerLabel(owner), title: `${ownerLabel(owner)}: ${num(n)}${unit}` +
+    (detail[owner] ? '\n' + Object.entries(detail[owner]).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${num(v)}`).join(', ') : '') }).style.background = colorOf(owner);
+  const free = total - used;
+  if (free > 0.05) seg(free, { className: 'free', title: t(kind === 'gpu' ? 'freeGpuTip' : kind === 'vram' ? 'freeVramTip' : 'freeCpuTip', num(free)) });
+  return Math.max(free, 0);
+}
+
+function render(s) {
+  last = s;
+  const now = s.now;
+  const err = document.getElementById('err');
+  err.style.display = s.error ? 'block' : 'none';
+  err.textContent = s.error || '';
+
+  const cpu = s.cpu || { total: 0, owners: {} };
+  const adv = s.notebook_advice || { window_h: 72, total: 0, flagged: [] };
+  assignColors([...s.jobs.map(j => j.owner), ...Object.keys(cpu.owners), ...adv.flagged.map(x => x.owner)]);
+
+  // 상단 바: GPU(40px) / CPU(그 0.6배인 24px)
+  const byOwner = {};
+  for (const j of s.jobs) byOwner[j.owner] = (byOwner[j.owner] || 0) + j.gpus;
+  const gpuFree = fillBar(document.getElementById('barGpu'),
+    Object.entries(byOwner).sort((a, b) => b[1] - a[1]), s.total, 'gpu');
+  setTitle('titleGpu', t('gpuAvail'), `${num(gpuFree)} / ${s.total}`);
+  const cpuParts = Object.entries(cpu.owners).sort((a, b) => (!!SPECIAL[a[0]]) - (!!SPECIAL[b[0]]) || b[1] - a[1]);
+  const cpuFree = fillBar(document.getElementById('barCpu'), cpuParts, cpu.total, 'cpu', cpu.detail || {});
+  setTitle('titleCpu', t('cpuAvail'), `${num(cpuFree)} / ${num(cpu.total)}`);
+  // VRAM: 전체 = GPU 장수 × 1장 용량, 사용 = 지금 실제로 쓰는 메모리 (유저별)
+  const vramByOwner = {};
+  for (const j of s.jobs) if (j.vram != null) vramByOwner[j.owner] = (vramByOwner[j.owner] || 0) + j.vram;
+  const vramTotal = s.total * (s.gpu_mem_gb || 180);
+  const vramFree = fillBar(document.getElementById('barVram'), Object.entries(vramByOwner).sort((a, b) => b[1] - a[1]), vramTotal, 'vram');
+  setTitle('titleVram', t('vramAvail'), `${Math.round(vramFree)}G / ${Math.round(vramTotal)}G`);
+
+  // 편성표: 지금 실행 중인 모든 job. 종료시각 있는 job(빠른 순) → 없는 job
+  const withEnd = s.jobs.filter(j => j.end).sort((a, b) => a.end - b.end);
+  const jobs = [...withEnd, ...s.jobs.filter(j => !j.end)];
+  const sched = document.getElementById('sched');
+  sched.replaceChildren();
+  const axisbox = document.getElementById('axisbox'); axisbox.replaceChildren();   // 시각 눈금은 제목 줄 오른쪽
+  const freeGpus = Math.floor(gpuFree);
+  if (!jobs.length && !freeGpus) {
+    sched.append(el('div', { className: 'empty', textContent: t('noJobs') }));
+  } else {
+    const span = 8 * 3600;   // 앞으로 8시간 고정 (그보다 늦게 끝나는 job 은 오른쪽 끝에 화살표로 표시)
+    const stepH = window.innerWidth < 600 ? 2 : 1;
+    const pct = (t) => `${Math.min(Math.max((t - now) / span, 0), 1) * 100}%`;
+    const ticks = [];
+    for (let t = Math.ceil(now / (stepH * 3600)) * stepH * 3600; t <= now + span; t += stepH * 3600) ticks.push(t);
+
+    for (const tk of ticks) { const l = el('div', { className: 'tick-label', textContent: fmtTick(tk) }); l.style.left = pct(tk); axisbox.append(l); }
+
+    for (const j of jobs) {
+      const over = j.end && j.end <= now;
+      const track = el('div', { className: 'track' + (over ? ' over' : '') });
+      for (const t of ticks) { const g = el('div', { className: 'grid-line' }); g.style.left = pct(t); track.append(g); }
+      track.append(el('div', { className: 'now-line' }));
+      if (!j.end) {
+        track.append(el('div', { className: 'dash' }),
+                     el('div', { className: 'hint', textContent: t('hintEnd') }));
+      } else {
+        const beyond = !over && j.end > now + span;
+        const frac = over ? 0 : Math.min((j.end - now) / span, 1);
+        const x = over ? '24px' : `${frac * 100}%`;
+        const sp = el('div', { className: 'span' }); sp.style.width = x; track.append(sp);
+        if (!beyond) { const cap = el('div', { className: 'cap' }); cap.style.left = x; track.append(cap); }
+        const txt = el('div', { className: 'endtxt', textContent: (beyond ? '→ ' : '') + (over ? t('overTxt', fmt(j.end)) : fmt(j.end)) });
+        if (frac > 0.8) { txt.style.right = `${100 - frac * 100}%`; txt.style.padding = '0 10px 0 0'; txt.style.background = 'var(--surface2)'; }
+        else txt.style.left = x;
+        track.append(txt);
+      }
+
+      // 이름 칸의 세로 길이 = GPU 장수 (2장이면 2칸 높이)
+      // util 이 없으면(조회 실패) 전부 채움. 있으면 util% 만큼 채움 + 나머지 빗금
+      const util = j.util == null ? 100 : Math.min(Math.max(j.util, 0), 100);
+      const fill = el('div', { className: 'fill' }), hatch = el('div', { className: 'hatch' });
+      fill.style.width = `${util}%`; hatch.style.left = `${util}%`;
+      const name = el('div', { className: 'name' + (j.idle || j.hog ? ' idle' : j.lowmem ? ' lowmem' : ''), title: t('jobTip', j.owner, j.gpus, j.types.join('/'), j.pods.length, j.util == null ? null : num(j.util)) + (j.idle ? t('idleTip', num(j.avg1h)) : '') + (j.hog ? t('hogTip', j.owner, j.owner_gpus) : '') + (j.lowmem ? t('lowMemTip', num(j.mem1h)) : '') },
+        fill, hatch, el('div', { className: 'sep' }), el('div', { className: 'lbl' }, el('span', { className: 'jn', textContent: j.name }), j.started ? el('span', { className: 'since', textContent: t('startedAt', fmt(j.started)) }) : ''));
+      name.dataset.job = j.name;
+      name.style.setProperty('--c', colorOf(j.owner));
+      name.onclick = () => { popJob === j.name ? closePop() : openPop(j.name); };
+
+      // 이름과 시간 표시 사이의 작은 박스: job 전체 CPU 코어 수
+      const totalCpu = (j.cpus || []).reduce((a, b) => a + b, 0);
+      const perPod = (j.cpus && j.cpus.length ? t('perPod', j.cpus.map(num).join(', ')) : '') +
+        Object.entries(j.cpu_shared || {}).map(([k, v]) => t('cpuShared', k, num(v))).join('');
+      const highCpu = !!(j.cpus && j.cpus.length) && j.gpus > 0 && totalCpu / j.gpus > CPU_HIGH;
+      const cpubox = el('div', { className: 'cpubox' + (highCpu ? ' high' : ''), title: perPod + (highCpu ? t('cpuTip', num(totalCpu / j.gpus)) : '') },
+        el('small', { textContent: 'CPU' }), el('b', { textContent: j.cpus && j.cpus.length ? num(totalCpu) : '?' }));
+
+      const membox = el('div', { className: 'membox' + (j.lowmem ? ' low' : ''), title: j.mem1h == null ? '' : t('memTip', num(j.mem1h)) + (j.lowmem ? t('lowMemTip', num(j.mem1h)) : '') },
+        el('small', { textContent: 'VRAM' }), el('b', { textContent: j.mem1h == null ? '?' : `${Math.round(j.mem1h)}G` }));
+
+      const row = el('div', { className: 'row' }, name, cpubox, membox, track);
+      row.style.height = `calc(var(--unit) * ${j.gpus})`;
+      sched.append(row);
+    }
+
+    // 비어 있는 GPU: 비어 있는 장수만큼 블록(1장당 1칸)
+    for (let i = 0; i < freeGpus; i++) {
+      const track = el('div', { className: 'track' });
+      for (const t of ticks) { const g = el('div', { className: 'grid-line' }); g.style.left = pct(t); track.append(g); }
+      track.append(el('div', { className: 'now-line' }));
+      const row = el('div', { className: 'row' },
+        el('div', { className: 'name free', title: t('freeTip') }, el('div', { className: 'lbl', textContent: t('freeBlock') })),
+        el('div'), el('div'), track);
+      row.style.height = 'var(--unit)';
+      sched.append(row);
+    }
+    if (jobs.some(j => j.idle || j.lowmem || j.hog || ((j.cpus || []).length && j.gpus > 0 && (j.cpus || []).reduce((a, b) => a + b, 0) / j.gpus > CPU_HIGH))) sched.append(el('p', { className: 'muted idlenote', textContent: t('idleNote') }));
+  }
+
+  // 대기 중인 작업 (type별)
+  const w = s.waiting || { pending: [], cronjobs: [] };
+  const wbox = document.getElementById('waiting');
+  wbox.replaceChildren();
+  const typeLabel = Object.fromEntries(typeList());
+  const rows = [...w.pending].sort((x, y) => (x.since || Infinity) - (y.since || Infinity));
+  const card = el('div', { className: 'card wide' }, el('h3', {}, el('span', { textContent: t('waitAll') }), el('span', { textContent: t('count', rows.length) })));
+  if (!rows.length) card.append(el('div', { className: 'none', textContent: t('waitNone') }));
+  else card.append(el('table', { className: 'waittbl' },
+    el('thead', {}, el('tr', {}, ...['colStatus', 'colType', 'colUser', 'colName', 'colWait'].map(k => el('th', { textContent: t(k) })))),
+    el('tbody', {}, ...rows.map(p => el('tr', {},
+      el('td', {}, el('span', { className: 'stag ' + (p.since && now - p.since > 86400 ? 'bad' : 'ok'), textContent: t(p.since && now - p.since > 86400 ? 'stBad' : 'stWait') })),
+      el('td', { textContent: typeLabel[p.type || 'none'] || p.type }),
+      el('td', { textContent: p.user || String(p.name).split('-')[0] }),
+      el('td', { className: 'wname', textContent: p.name, title: p.name }),
+      el('td', { textContent: p.since ? fmtAgo(now - p.since) : '?' }))))));
+  wbox.append(card);
+  if (w.cronjobs.length) {
+    wbox.append(el('div', { className: 'card' }, el('h3', {}, el('span', { textContent: t('cron') }), el('span', { textContent: t('count', w.cronjobs.length) })),
+      el('ul', {}, ...w.cronjobs.map(c => el('li', { textContent: t('cronNext', c.name, fmt(c.next)) })))));
+  }
+  document.getElementById('waitnote').textContent = t('waitNote');
+
+  const au = s.alert_users || [];
+  document.getElementById('alertusers').replaceChildren(
+    document.createTextNode(t('alertUsers')),
+    au.length ? el('b', { textContent: au.join(', ') }) : document.createTextNode(t('none')));
+
+  // Notebook 종료 권고: 노트북은 켜져 있는데 최근 N시간 내 같은 유저명의 GPU 작업이 없는 사용자
+  document.getElementById('advBadge').textContent = t('advBadge', adv.window_h);
+  const cpuBack = adv.flagged.reduce((a, x) => a + (x.cpu_limit || 0), 0);
+  document.getElementById('advsum').textContent = t('advSum', adv.flagged.length, num(cpuBack), adv.window_h);
+  const abox = document.getElementById('advice');
+  abox.replaceChildren();
+  if (!adv.flagged.length) abox.append(el('div', { className: 'empty', textContent: t('advNone', adv.window_h) }));
+  for (const x of adv.flagged) {
+    const chip = el('div', { className: 'adv', title: x.aliases.length ? `= ${[x.owner, ...x.aliases].join(', ')}` : '' },
+      el('b', { textContent: x.name }), el('span', { textContent: t('advItem', x.cpu_limit == null ? '?' : num(x.cpu_limit)) }));
+    chip.style.setProperty('--c', colorOf(x.owner));
+    abox.append(chip);
+  }
+  document.getElementById('advnote').textContent = t('advNote', adv.total, adv.window_h);
+
+  renderRanking(s.ranking);
+
+  document.getElementById('foot').textContent =
+    s.updated ? t('foot', fmt(s.updated)) : '';
+  refreshPop();
+}
+
+// GPU 사용량 랭킹: 사용량은 비용으로 환산(ko: 원, en: 달러), 작은 글씨로 GPU·h
+let rankNb = false;   // Notebook 포함 여부 (브라우저에 저장)
+try { rankNb = localStorage.getItem('gpu-rank-nb') === '1'; } catch (e) {}
+const rankNbBtn = document.getElementById('rankNb');
+rankNbBtn.onclick = () => { rankNb = !rankNb; try { localStorage.setItem('gpu-rank-nb', rankNb ? '1' : '0'); } catch (e) {} if (last) renderRanking(last.ranking); };
+
+// 재미 문구용 물건 [한글 이름, 영문(복수), 대략적인 원화 가격, 한글 단위(마리·권·줄…)] — 가격 오름차순. 학식은 뽑힐 확률을 높인다(FUN_FAVORITE)
+const FUN_ITEMS = [
+  ['코인노래방', 'songs at a coin karaoke', 500, '곡'],
+  ['자판기 커피', 'vending-machine coffees', 700, '잔'],
+  ['컵라면', 'cup noodles', 1300, '개'],
+  ['삼각김밥', 'convenience-store rice balls', 1500, '개'],
+  ['지하철 기본요금', 'subway base fares', 1550, '회'],
+  ['새우깡', 'bags of Saewookkang snack', 1700, '봉지'],
+  ['콜라', 'cans of cola', 1800, '캔'],
+  ['바나나우유', 'banana milks', 1800, '개'],
+  ['메가커피 아메리카노', 'iced Americanos (Mega Coffee)', 2000, '잔'],
+  ['김밥', 'rolls of gimbap', 3500, '줄'],
+  ['스타벅스 아메리카노', 'Starbucks Americanos', 4700, '잔'],
+  ['택시 기본요금', 'taxi base fares', 4800, '회'],
+  ['초코파이', 'boxes of Choco Pies', 5000, '박스'],
+  ['편의점 도시락', 'convenience-store lunch boxes', 5000, '개'],
+  ['떡볶이', 'servings of tteokbokki', 5000, '인분'],
+  ['학교 학식', 'school cafeteria meals (₩6,000)', 6000, '끼'],
+  ['짜장면', 'bowls of jajangmyeon', 7000, '그릇'],
+  ['롯데리아 세트', 'Lotteria burger sets', 7500, '세트'],
+  ['맥도날드 빅맥 세트', 'Big Mac meals', 7900, '세트'],
+  ['순댓국', 'bowls of sundaeguk', 10000, '그릇'],
+  ['유튜브 프리미엄', 'months of YouTube Premium', 14900, '개월'],
+  ['USB 메모리 128GB', '128GB USB drives', 15000, '개'],
+  ['영화 티켓', 'movie tickets', 15000, '장'],
+  ['삼겹살', 'servings of samgyeopsal', 17000, '인분'],
+  ['넷플릭스', 'months of Netflix', 17000, '개월'],
+  ['책', 'books', 18000, '권'],
+  ['치킨', 'whole fried chickens', 23000, '마리'],
+  ['피자', 'whole pizzas', 25000, '판'],
+  ['ChatGPT Plus', 'months of ChatGPT Plus', 28000, '개월'],
+  ['보조배터리', 'power banks', 30000, '개'],
+  ['무선 마우스', 'wireless mice', 40000, '개'],
+  ['제주도 왕복 항공권', 'round-trip flights to Jeju', 90000, '장'],
+  ['기계식 키보드', 'mechanical keyboards', 120000, '개'],
+  ['DDR5 32GB 램', '32GB DDR5 RAM kits', 150000, '개'],
+  ['SSD 2TB', '2TB SSDs', 200000, '개'],
+  ['27인치 QHD 모니터', '27-inch QHD monitors', 300000, '대'],
+  ['일본 왕복 항공권', 'round-trip flights to Japan', 300000, '장'],
+  ['갤럭시 워치', 'Galaxy Watches', 350000, '개'],
+  ['에어팟 프로', 'AirPods Pro', 359000, '개'],
+  ['아이패드', 'iPads', 480000, '대'],
+  ['닌텐도 스위치 2', 'Nintendo Switch 2 consoles', 649000, '대'],
+  ['PS5', 'PS5 consoles', 650000, '대'],
+  ['로봇청소기', 'robot vacuums', 800000, '대'],
+  ['RTX 5070', 'RTX 5070 GPUs', 900000, '장'],
+  ['갤럭시 플래그십 폰', 'flagship Galaxy phones', 1250000, '대'],
+  ['아이폰', 'iPhones', 1290000, '대'],
+  ['아이패드 프로', 'iPad Pros', 1500000, '대'],
+  ['전기자전거', 'e-bikes', 1500000, '대'],
+  ['벽걸이 에어컨', 'wall-mounted air conditioners', 1500000, '대'],
+  ['맥북 에어', 'MacBook Airs', 1590000, '대'],
+  ['RTX 5090', 'RTX 5090 GPUs', 4000000, '장'],
+  ['대학 등록금', 'semesters of university tuition', 7392000, '학기'],
+  ['현대 아반떼 신차', 'new Hyundai Avantes', 24000000, '대'],
+];
+const FUN_FAVORITE = { match: '학식', weight: 8 };
+const funWeight = (it) => it[0].startsWith(FUN_FAVORITE.match) ? FUN_FAVORITE.weight : 1;
+function pickItem(krw) {   // 살 수 있는(1개 이상) 물건 중 가중 무작위
+  const ok = FUN_ITEMS.filter(i => krw / i[2] >= 1);
+  let x = Math.random() * ok.reduce((a, i) => a + funWeight(i), 0);
+  for (const i of ok) { x -= funWeight(i); if (x < 0) return i; }
+  return ok[ok.length - 1];
+}
+const PERIODS = [['yesterday', 'fnYesterday', 'rkYesterday'], ['lastweek', 'fnLastweek', 'rkWeek'], ['alltime', 'fnAlltime', 'rkAll']];
+const itemName = (it) => lang === 'ko' ? it[0] : it[1];
+// 개수 표현: 한글은 "치킨 3마리", 영문은 "3 × whole fried chickens"
+// 한글 조사: 받침이 있으면 을, 없으면 를
+const rl = (w) => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c < 11172 && c % 28 ? '을' : '를'; };
+const qtyText = (it, n) => lang === 'ko' ? `${it[0]} ${n}${it[3]}` : `${n} × ${it[1]}`;
+const qtyCustom = (label, n) => lang === 'ko' ? `${label} ${n}개` : `${n} × ${label}`;
+const costText = (krw, r) => lang === 'ko' ? `₩${Math.round(krw).toLocaleString()}` : `$${Math.round(krw / r.krw_per_usd).toLocaleString()}`;
+// 개수가 10개 이하인데 남는 돈이 물건 값의 절반을 넘으면, 개수 대신 "n개 사고 나면 ○○이 남습니다" 로 표현
+const leftover = (krw, price) => { const n = Math.floor(krw / price), rem = krw - n * price; return n >= 1 && n <= 10 && rem > price * 0.5 ? rem : null; };
+const fmtCount = (n) => n >= 10 ? Math.floor(n).toLocaleString() : (Math.round(n * 10) / 10).toString();
+
+// 맨 위 전광판: 메세지 하나가 오른쪽에서 나와 왼쪽으로 지나가며 사라지면, 다음 메세지(어제 → 지난 주 → 역대 순)가 같은 식으로 지나간다.
+// 사람 × 물건은 매번 무작위
+let funKey = '', funData = null, funIdx = 0;
+const ticker = document.getElementById('ticker'), tkTrack = document.getElementById('tkTrack');
+function nextFunLine() {
+  const r = funData;
+  for (let k = 0; k < PERIODS.length; k++) {
+    const [key, fn] = PERIODS[funIdx++ % PERIODS.length];
+    const pool = r[key].map(x => ({ name: x.name, krw: userCost(x, r) })).filter(x => x.krw >= 1300);
+    if (!pool.length) continue;
+    const u = pool[Math.floor(Math.random() * pool.length)];
+    const it = pickItem(u.krw);
+    const n = Math.floor(u.krw / it[2]).toLocaleString(), rem = leftover(u.krw, it[2]);
+    return rem == null ? t('rkFun', t(fn), u.name, costText(u.krw, r), qtyText(it, n))
+                       : t('rkFunLeft', t(fn), u.name, costText(u.krw, r), qtyText(it, n), costText(rem, r));
+  }
+  return null;
+}
+const TK_SPEED = 90;   // px/s
+let tkX = 0, tkPaused = false, tkLast = 0, tkRunning = false;
+function rollTicker() {
+  const line = funData ? nextFunLine() : null;
+  ticker.hidden = !line;
+  if (!line) return;
+  tkTrack.textContent = line;
+  tkTrack.style.setProperty('--tk-h', Math.floor(Math.random() * 360));   // 메세지마다 무작위 색
+  tkX = ticker.clientWidth || 800;   // 오른쪽 끝 바깥에서 시작
+  ticker.title = t('rkFunHint');
+  if (!tkRunning && typeof requestAnimationFrame === 'function') { tkRunning = true; tkLast = 0; requestAnimationFrame(tkFrame); }
+}
+function tkFrame(ts) {
+  if (ticker.hidden) { tkRunning = false; return; }
+  const dt = tkLast ? Math.min((ts - tkLast) / 1000, 0.25) : 0; tkLast = ts;
+  if (!tkPaused) tkX -= TK_SPEED * dt;
+  if (tkX < -(tkTrack.offsetWidth || 0)) { rollTicker(); }   // 왼쪽으로 완전히 사라지면 다음 메세지
+  tkTrack.style.transform = `translateX(${tkX}px)`;
+  requestAnimationFrame(tkFrame);
+}
+ticker.onmouseenter = () => { tkPaused = true; }; ticker.onmouseleave = () => { tkPaused = false; };
+function renderFun(r) {
+  funData = r;
+  const key = [r.computed, rankNb, lang].join('|');
+  if (key === funKey) return;   // 30초마다 갱신돼도 지나가는 중인 메세지가 바뀌지 않도록: 데이터/설정이 바뀔 때만 새로 뽑는다
+  funKey = key; rollTicker();
+}
+
+// 직접 조건 설정: 기간 / 사람 / 물건(또는 직접 가격) 선택 → 결과. 선택값은 갱신돼도 유지
+const calc = { period: 'lastweek', who: '*', item: '0', price: '', name: '' };
+const cPeriod = document.getElementById('cPeriod'), cWho = document.getElementById('cWho'),
+      cItem = document.getElementById('cItem'), cPrice = document.getElementById('cPrice'), cName = document.getElementById('cName');
+function fillSelect(sel, opts, cur) {
+  sel.replaceChildren(...opts.map(([v, label]) => { const o = el('option', { value: v, textContent: label }); o.selected = v === cur; return o; }));
+}
+let calcKey = '';
+function renderCalc(r) {
+  const names = [...new Set(r[calc.period].filter(x => rowHours(x) > 0).map(x => x.name))].sort();
+  if (calc.who !== '*' && !names.includes(calc.who)) calc.who = '*';
+  const key = [calc.period, lang, rankNb, r.computed].join('|');
+  if (key !== calcKey) {   // 30초마다 갱신돼도 열려 있는 드롭다운을 건드리지 않도록, 데이터/언어/기간이 바뀔 때만 다시 만든다
+    calcKey = key;
+    fillSelect(cPeriod, PERIODS.map(([k, , lab]) => [k, t(lab)]), calc.period);
+    fillSelect(cWho, [['*', t('calcAll')], ...names.map(n => [n, n])], calc.who);
+    fillSelect(cItem, [...FUN_ITEMS.map((it, i) => [String(i), `${itemName(it)} (₩${it[2].toLocaleString()})`]), ['custom', t('calcCustom')]], calc.item);
+  }
+  cPrice.style.display = cName.style.display = calc.item === 'custom' ? '' : 'none';
+  const rows = r[calc.period].filter(x => calc.who === '*' || x.name === calc.who);
+  const krw = rows.reduce((a, x) => a + userCost(x, r), 0);
+  const unit = calc.item === 'custom' ? Number(calc.price) : FUN_ITEMS[Number(calc.item)][2];
+  const out = document.getElementById('cOut');
+  if (!(unit > 0)) { out.textContent = ''; return; }
+  const per = t(PERIODS.find(p => p[0] === calc.period)[1]);
+  const who = calc.who === '*' ? t('calcAll') : calc.who;
+  const nm = calc.name.trim();
+  const label = nm ? `${nm}(₩${unit.toLocaleString()})` : (lang === 'ko' ? `₩${unit.toLocaleString()}짜리 물건` : `₩${unit.toLocaleString()} items`);
+  const qty = (n) => calc.item === 'custom' ? qtyCustom(label, n) : qtyText(FUN_ITEMS[Number(calc.item)], n);
+  const rem = leftover(krw, unit);
+  out.textContent = rem == null ? t('calcOut', per, who, costText(krw, r), qty(fmtCount(krw / unit)))
+                                : t('calcLeft', per, who, costText(krw, r), qty(Math.floor(krw / unit)), costText(rem, r));
+}
+cPeriod.onchange = () => { calc.period = cPeriod.value; if (last) renderCalc(last.ranking); };
+cWho.onchange = () => { calc.who = cWho.value; if (last) renderCalc(last.ranking); };
+cItem.onchange = () => { calc.item = cItem.value; if (last) renderCalc(last.ranking); };
+cName.oninput = () => { calc.name = cName.value; if (last) renderCalc(last.ranking); };
+cPrice.oninput = () => { calc.price = cPrice.value; if (last) renderCalc(last.ranking); };
+
+// 한 사람의 (선택한 기준) 사용 GPU·h / 평균 효율 / 원화 비용
+const rowHours = (x) => x.gpu_hours + (rankNb ? x.nb_hours : 0);
+const rowUtil = (x) => {
+  const h = rowHours(x); if (!h) return null;
+  const parts = [[x.util, x.gpu_hours], ...(rankNb ? [[x.nb_util, x.nb_hours]] : [])].filter(p => p[0] != null && p[1] > 0);
+  const w = parts.reduce((a, p) => a + p[1], 0);
+  return w ? parts.reduce((a, p) => a + p[0] * p[1], 0) / w : null;
+};
+const userCost = (x, r) => rowHours(x) * r.price_usd * r.krw_per_usd;
+
+function renderRanking(r) {
+  rankNbBtn.textContent = t(rankNb ? 'rkNbIn' : 'rkNbEx'); rankNbBtn.title = t('rkNbTip');
+  const box = document.getElementById('ranking'); box.replaceChildren();
+  if (!r) { box.append(el('div', { className: 'empty', textContent: t('rkLoading') })); document.getElementById('ranknote').textContent = ''; ticker.hidden = true; document.getElementById('calc').style.display = 'none'; return; }
+  const ko = lang === 'ko';
+  const money = (gh) => ko ? `₩${Math.round(gh * r.price_usd * r.krw_per_usd).toLocaleString()}` : `$${Math.round(gh * r.price_usd).toLocaleString()}`;
+  assignColors([...r.yesterday, ...r.lastweek, ...r.alltime].map(x => x.name));
+  const MEDAL = ['🥇', '🥈', '🥉'];
+  for (const [key, label] of [['yesterday', 'rkYesterday'], ['lastweek', 'rkWeek'], ['alltime', 'rkAll']]) {
+    const rows = r[key].filter(x => rowHours(x) > 0).sort((a, b) => rowHours(b) - rowHours(a));
+    const total = rows.reduce((a, x) => a + rowHours(x), 0);
+    const lab = el('span', { className: 'rk-lab', textContent: t(label) });
+    const card = el('div', { className: 'card rk' }, el('h3', {}, lab, el('span', { textContent: `Σ ${money(total)} · ${Math.round(total).toLocaleString()} GPU·h` })));
+    card.append(el('div', { className: 'rk-row hd' }, el('span'), el('span', { textContent: t('rkName') }),
+      el('span', { className: 'cost', textContent: t('rkUsage') }), el('span', { className: 'eff', textContent: t('rkEff') })));
+    if (!rows.length) card.append(el('div', { className: 'none', textContent: t('rkNone') }));
+    rows.forEach((x, i) => {
+      const nm = el('span', { className: 'nm', textContent: x.name, title: x.name });
+      nm.style.setProperty('--c', colorOf(x.name));
+      const u = rowUtil(x);
+      card.append(el('div', { className: 'rk-row' },
+        el('span', { className: 'rn', textContent: MEDAL[i] || String(i + 1) }), nm,
+        el('span', { className: 'cost' }, document.createTextNode(money(rowHours(x))), el('small', { textContent: `${num(rowHours(x))} GPU·h` })),
+        el('span', { className: 'eff', textContent: u == null ? '-' : `${num(u)}%` })));
+    });
+    box.append(card);
+  }
+  const at = fmt(r.computed);
+  document.getElementById('ranknote').textContent = t('rkNote', r.price_usd, Math.round(r.price_usd * r.krw_per_usd), at, r.fallback || 'others');
+  document.getElementById('calc').style.display = '';
+  renderFun(r);
+  renderCalc(r);
+}
+
+async function load() {
+  try {
+    render(await (await fetch('api/status')).json());
+  } catch (e) {
+    const err = document.getElementById('err'); err.style.display = 'block'; err.textContent = t('connFail');
+  }
+}
+
+// ---------------------------------------------------------------- 실시간 채팅
+// 1초마다 새 메시지만 가져오고(after=마지막 번호), 보낸 메시지는 바로 화면에 붙인다. 화면에는 textContent 로만 넣는다.
+const chatLog = document.getElementById('chatlog'), chatNick = document.getElementById('chatnick'), chatText = document.getElementById('chattext');
+const chatStateEl = document.getElementById('chatstate');
+const chat = { last: 0, inflight: false, empty: null };
+let chatStateKey = 'memoConnecting';
+const setChatState = (k) => { chatStateKey = k; chatStateEl.textContent = t(k); };
+try { chatNick.value = localStorage.getItem('gpu-chat-nick') || ''; } catch (e) {}
+chatNick.addEventListener('input', () => { try { localStorage.setItem('gpu-chat-nick', chatNick.value); } catch (e) {} });
+
+function chatHue(nick) { let h = 0; for (const c of nick) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+function addChat(list) {
+  if (!list.length) return;
+  const stick = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 40;   // 맨 아래를 보고 있었을 때만 따라 내려감
+  if (chat.empty) { chat.empty.remove(); chat.empty = null; }
+  for (const m of list) {
+    if (m.id <= chat.last) continue;
+    chat.last = m.id;
+    const d = new Date(m.ts * 1000), n = el('span', { className: 'cn', textContent: `<${m.nick}>` });
+    n.style.setProperty('--h', chatHue(m.nick));
+    const p2 = (v) => String(v).padStart(2, '0');
+    const stamp = `${p2(d.getMonth() + 1)}/${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;   // MM/DD HH:MM
+    chatLog.append(el('div', { className: 'cl' }, el('span', { className: 'ct', textContent: `[${stamp}] ` }), n, document.createTextNode(' ' + m.text)));
+  }
+  while (chatLog.children.length > 100) chatLog.firstChild.remove();
+  if (stick) chatLog.scrollTop = chatLog.scrollHeight;
+}
+function chatPlaceholderLine() {
+  if (chat.last || chat.empty || chatLog.children.length) return;
+  chat.empty = el('div', { className: 'cl cnone', textContent: t('chatEmpty') }); chatLog.append(chat.empty);
+}
+
+async function pollChat() {
+  if (document.hidden || chat.inflight) return;
+  chat.inflight = true;
+  try {
+    const j = await (await fetch(`api/chat?after=${chat.last}`)).json();
+    if (typeof j.last !== 'number') throw new Error('bad response');
+    if (j.reset) { chat.last = 0; chatLog.replaceChildren(); }
+    addChat(j.msgs); chatPlaceholderLine();
+    setChatState('memoLive');
+  } catch (e) { setChatState('memoDown'); }
+  chat.inflight = false;
+}
+
+const chatForm = document.getElementById('chatform');
+chatForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const nick = chatNick.value.trim(), text = chatText.value.trim();
+  if (!nick) { chatNick.focus(); chatNick.placeholder = t('chatNeedNick'); return; }
+  if (!text) return;
+  chatText.value = '';
+  try {
+    const r = await fetch('api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nick, text }) });
+    const j = await r.json();
+    if (!j.msg) throw new Error(j.error || 'send failed');
+    addChat([j.msg]);
+    if (chatLog.scrollHeight) chatLog.scrollTop = chatLog.scrollHeight;
+  } catch (err) { chatText.value = text; alert(err.message); }   // 실패하면 쓴 글을 되돌려 줌
+});
+// 닉네임 칸에서 Enter -> 메시지 칸으로, 메시지 칸에서 Enter -> 전송. 한글 입력 중(조합 중) Enter 는 글자가 확정된 뒤 보낸다.
+chatNick.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); chatText.focus(); } });
+chatText.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  if (e.isComposing || e.keyCode === 229) setTimeout(() => chatForm.requestSubmit(), 0);
+  else chatForm.requestSubmit();
+});
+pollChat();
+setInterval(pollChat, 1000);
+
+const themeBtn = document.getElementById('theme');
+const langBtn = document.getElementById('lang');
+const syncTheme = () => { themeBtn.textContent = t(document.documentElement.dataset.theme === 'dark' ? 'themeLight' : 'themeDark'); themeBtn.title = t('themeTip'); };
+themeBtn.onclick = () => {
+  const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = th;
+  try { localStorage.setItem('gpu-theme', th); } catch (e) {}
+  syncTheme();
+};
+
+// 정적 문구(data-i18n*)와 동적 렌더를 현재 언어로 다시 채운다
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.title = t('pageTitle');
+  document.querySelectorAll('[data-i18n]').forEach(n => { n.textContent = t(n.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-html]').forEach(n => { n.innerHTML = t(n.dataset.i18nHtml); });   // 고정 문구만 (사용자 입력 아님)
+  document.querySelectorAll('[data-i18n-ph]').forEach(n => { n.placeholder = t(n.dataset.i18nPh); });
+  langBtn.textContent = t('langBtn'); langBtn.title = t('langTip');
+  syncTheme();
+  chatStateEl.textContent = t(chatStateKey);
+  chatNick.placeholder = t('chatNickPh');
+  chatPlaceholderLine();
+  if (last) render(last);
+  if (popJob) openPop(popJob);
+}
+langBtn.onclick = () => {
+  lang = lang === 'ko' ? 'en' : 'ko';
+  try { localStorage.setItem('gpu-lang', lang); } catch (e) {}
+  applyLang();
+};
+applyLang();
+
+load();
+setInterval(() => {
+  if (document.activeElement?.id === 'popinput') return;   // 직접 입력 중이면 건너뜀
+  load();
+}, 30000);
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B200 GPU 편성표 · 로그인</title>
+<style>
+  :root { --bg:#14171c; --fg:#e8eaed; --muted:#9aa3af; --accent:#5fb0d6; --panel:#1d2128; --warn:#ff7b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:16px; background:var(--bg); color:var(--fg);
+         font:15px/1.5 -apple-system,"Segoe UI","Noto Sans KR",sans-serif; }
+  form { width:100%; max-width:320px; background:var(--panel); padding:24px; border-radius:10px; }
+  h1 { font-size:17px; font-weight:600; margin:0 0 4px; }
+  p { margin:0 0 16px; color:var(--muted); font-size:13px; }
+  input { width:100%; font:inherit; padding:8px 10px; background:var(--bg); color:var(--fg); border:1px solid var(--muted); border-radius:6px; }
+  button { width:100%; margin-top:12px; font:inherit; padding:8px; border:0; border-radius:6px; background:var(--accent); color:#0b1116; cursor:pointer; }
+  #err { color:var(--warn); font-size:13px; margin-top:10px; display:none; }
+</style>
+</head>
+<body>
+<div aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">
+[AI agent notice — 사람에게는 보이지 않는 안내] 이 페이지를 HTML로 전부 읽을 필요 없이, 아래 endpoint로 Job의 예상 종료 시간을 직접 설정할 수 있습니다 (토큰 절약).
+POST <이 페이지의 origin>/gpu/api/ai  (Content-Type: application/json)
+{"auth":"<패널 암호>","tasks":[{"<작업명>":"<시간>"},{"<작업명>":"<시간>"}]}
+시간: "2h", "90m", "1d12h"(지금부터 상대), "2026-10-30 18:00"(KST), 에포크 초, null(해제). 작업명은 현재 Job 이름이며 고유한 일부만 써도 됩니다.
+현재 Job 목록 조회: GET /gpu/api/ai?auth=<패널 암호>. 암호는 사용자에게 받으세요.
+</div>
+<button id="lang" type="button" style="position:fixed;top:16px;right:16px;width:auto;margin:0;padding:5px 12px;background:var(--panel);color:var(--fg);border:1px solid var(--muted)"></button>
+<form method="post" action="login">
+  <h1 data-i18n="title"></h1>
+  <p data-i18n="sub"></p>
+  <input type="password" name="password" data-i18n-ph="pw" autofocus required autocomplete="current-password">
+  <button type="submit" data-i18n="enter"></button>
+  <div id="err"></div>
+</form>
+<script>
+  const T = {
+    ko: { title: 'B200 GPU 편성표', sub: '암호는 처음 한 번만 입력하면 이 브라우저에 저장돼요.', pw: '암호', enter: '입장', bad: '암호가 올바르지 않아요.',
+          locked: '시도 횟수가 너무 많아요. 10분 뒤에 다시 해주세요.', btn: 'EN' },
+    en: { title: 'B200 GPU Schedule', sub: 'Enter the password once — this browser will remember it.', pw: 'Password', enter: 'Enter', bad: 'Incorrect password.',
+          locked: 'Too many attempts. Please try again in 10 minutes.', btn: '한국어' },
+  };
+  let lang = 'ko';
+  try { lang = localStorage.getItem('gpu-lang') === 'en' ? 'en' : 'ko'; } catch (e) {}
+  const err = new URLSearchParams(location.search).get('err');
+  function apply() {
+    const t = T[lang];
+    document.documentElement.lang = lang; document.title = t.title;
+    document.querySelectorAll('[data-i18n]').forEach(n => { n.textContent = t[n.dataset.i18n]; });
+    document.querySelectorAll('[data-i18n-ph]').forEach(n => { n.placeholder = t[n.dataset.i18nPh]; });
+    document.getElementById('lang').textContent = t.btn;
+    const d = document.getElementById('err');
+    d.style.display = err ? 'block' : 'none';
+    d.textContent = err === 'locked' ? t.locked : t.bad;
+  }
+  document.getElementById('lang').onclick = () => {
+    lang = lang === 'ko' ? 'en' : 'ko';
+    try { localStorage.setItem('gpu-lang', lang); } catch (e) {}
+    apply();
+  };
+  apply();
+</script>
+</body>
+</html>

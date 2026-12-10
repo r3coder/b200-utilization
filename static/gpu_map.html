@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON GRID · B200</title>
+<style>
+  :root { --cy: #19f3ff; --mg: #ff2bd6; --ye: #ffe14d; --bg: #05030d; --panel: rgba(10, 6, 28, .72); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: #cfe; overflow: hidden;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, "D2Coding", monospace; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  [hidden] { display: none !important; }
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px),
+                radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.65) 100%); }
+  .hud { position: fixed; z-index: 2; background: var(--panel); border: 1px solid #19f3ff55; border-radius: 6px;
+    box-shadow: 0 0 14px #19f3ff22, inset 0 0 18px #ff2bd611; backdrop-filter: blur(3px); }
+  #head { top: 12px; left: 12px; padding: 10px 14px; }
+  #head h1 { margin: 0; font-size: 15px; letter-spacing: .22em; color: var(--cy); text-shadow: 0 0 8px var(--cy); }
+  #back { top: 12px; left: 50%; transform: translateX(-50%); padding: 7px 16px; border-color: #ff2bd699; color: var(--mg); font-size: 13px; text-decoration: none; white-space: nowrap; }
+  #back:hover { box-shadow: 0 0 12px #ff2bd677; }
+  #bar label { font-size: 12px; color: #9bd; display: flex; align-items: center; gap: 5px; }
+  #bar input[type=datetime-local] { background: #0b0620; color: var(--cy); border: 1px solid #19f3ff77; border-radius: 4px; padding: 4px 6px; font: inherit; font-size: 12px; color-scheme: dark; }
+  #bar .sp { flex: 1 1 100%; height: 0; }
+  #bar .vgap { margin-left: 22px; }
+  .stepl { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: #9bd; }
+  #stepbox { display: inline-flex; flex-direction: column; width: 200px; }
+  #stepbox input { width: 100%; margin: 0; accent-color: var(--mg); }
+  #stepbox .ticks { display: flex; justify-content: space-between; font-size: 10px; margin-top: 1px; }
+  #stepbox .ticks i { font-style: normal; color: #9bd; cursor: pointer; }
+  #stepbox .ticks i.on { color: var(--mg); text-shadow: 0 0 6px var(--mg); }
+  #stepbox .ticks i.off { opacity: .25; text-decoration: line-through; cursor: not-allowed; }
+  #bar input[type=number] { background: #0b0620; color: var(--cy); border: 1px solid #19f3ff77; border-radius: 4px; padding: 4px 6px; font: inherit; font-size: 12px; }
+  #finfo { font-size: 12px; color: #9bd; }
+  button:disabled { opacity: .5; cursor: progress; }
+  #clock { font-size: 26px; margin-top: 6px; color: #fff; text-shadow: 0 0 10px var(--mg), 0 0 2px #fff; letter-spacing: .06em; }
+  #stat { font-size: 12px; color: #9bd; margin-top: 2px; }
+  #board { top: 12px; right: 12px; width: 250px; max-height: calc(100% - 150px); overflow: auto; padding: 8px 10px; }
+  #board .r { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 12px; margin: 5px 0; }
+  #board .b { grid-column: 1 / -1; height: 4px; background: #ffffff14; border-radius: 2px; overflow: hidden; }
+  #board .b i { display: block; height: 100%; box-shadow: 0 0 8px currentColor; }
+  #board .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #board .idle { opacity: .35; }
+  #feed { left: 12px; bottom: 84px; width: 300px; padding: 6px 10px; font-size: 12px; min-height: 28px; pointer-events: none; }
+  #feed div { margin: 2px 0; animation: fi .3s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @keyframes fi { from { opacity: 0; transform: translateX(-8px); } }
+  #bar { left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button, select { background: #0b0620; color: var(--cy); border: 1px solid #19f3ff77; border-radius: 4px; padding: 5px 10px;
+    font: inherit; font-size: 12px; cursor: pointer; }
+  button:hover, select:hover { box-shadow: 0 0 8px #19f3ff66; }
+  #seek { flex: 1; min-width: 160px; accent-color: var(--mg); }
+  #msg { position: fixed; inset: 0; display: grid; place-items: center; z-index: 3; font-size: 15px; letter-spacing: .15em;
+    color: var(--cy); text-shadow: 0 0 10px var(--cy); pointer-events: none; }
+  @media (max-width: 700px) { #board { top: auto; bottom: 130px; right: 12px; width: 190px; max-height: 28%; } #feed { display: none; } #clock { font-size: 20px; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="hud" id="head">
+  <h1>NEON GRID // B200</h1>
+  <div id="clock">--</div>
+  <div id="stat"></div>
+</div>
+<a class="hud" id="back" href="./">← 메인 메뉴로</a>
+<div class="hud" id="board"></div>
+<div class="hud" id="feed"></div>
+<div class="hud" id="bar">
+  <button id="play">⏸</button>
+  <input id="seek" type="range" min="0" max="1000" value="0">
+  <select id="speed"><option value="0.5">×0.5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select>
+  <span class="sp"></span>
+  <button id="gif">🎞 GIF 저장</button>
+  <select id="gifms" title="GIF 프레임 간격"><option value="66">66ms</option><option value="33">33ms</option></select>
+  <select id="gifsz" title="GIF 크기"><option value="640">640px</option><option value="480" selected>480px</option><option value="400">400px</option></select>
+  <label title="끄면 GIF 용량이 크게 줄어요 (GIF 전용)"><input type="checkbox" id="gifflick">깜빡임 유지</label>
+  <button id="webm" class="vgap" title="원본 그대로(640px, 33ms) 녹화">🎬 WebM</button><button id="mp4" title="원본 그대로(640px, 33ms) 녹화">🎬 MP4</button>
+  <span class="sp"></span>
+  <label>시작 <input type="datetime-local" id="from"></label>
+  <label>끝 <input type="datetime-local" id="to"></label>
+  <button id="apply">적용</button>
+  <button class="pre" data-h="24">24시간</button><button class="pre" data-h="72">3일</button><button class="pre" data-h="168">7일</button>
+  <span class="sp"></span>
+  <span class="stepl">프레임당
+    <span id="stepbox"><input type="range" id="step" min="0" max="4" step="1" value="0"><span class="ticks"><i data-i="0">5분</i><i data-i="1">10분</i><i data-i="2">30분</i><i data-i="3">1시간</i><i data-i="4">4시간</i></span></span>
+  </span>
+  <label>직접 <input type="number" id="stepmin" min="1" max="1440" placeholder="분" style="width:64px">분</label>
+  <span id="finfo"></span>
+</div>
+<div id="msg">LOADING GRID…</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const cv = $('cv'); let ctx = cv.getContext('2d'); const mainCtx = ctx;
+let W = 0, H = 0, dpr = 1;
+let exporting = false;
+let req = { a: 0, b: 0 }, userStep = null, data = null, playhead = 0, playing = true, speedMul = 1, lastT = 0, lastIdx = -1, seeking = false;
+let users = [], slotsAt = [], state = [], lab = {};
+let bb = null, seeds = [], polys = [], nbrs = [], areas = [], cents = [], blocks = [], outline = [];
+
+// ---------- 유틸
+const hash = (s) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const rnd = (seed) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+const pad = (n) => String(n).padStart(2, '0');
+const fmtT = (ts) => { const d = new Date(ts * 1000); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const hue = (name) => hash(name) % 360;
+
+function resize() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+}
+addEventListener('resize', resize);
+
+// ---------- 지도 기하: 불규칙한 외곽 + 보로노이 구역(GPU 1장 = 구역 1개)
+// 다각형 = [{x, y, t}] — t 는 이 점에서 다음 점까지 변의 이웃 구역 번호 (-1 이면 외곽선)
+function clip(poly, n, c, tag) {          // n·p <= c 쪽만 남김
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const da = n[0] * a.x + n[1] * a.y - c, db = n[0] * b.x + n[1] * b.y - c;
+    const I = () => { const f = da / (da - db); return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; };
+    if (da <= 0) {
+      out.push({ x: a.x, y: a.y, t: a.t });
+      if (db > 0) { const p = I(); out.push({ x: p.x, y: p.y, t: tag }); }
+    } else if (db <= 0) { const p = I(); out.push({ x: p.x, y: p.y, t: a.t }); }
+  }
+  return out;
+}
+function cellOf(i, pts, base) {
+  let poly = base.map(p => ({ ...p }));
+  for (let j = 0; j < pts.length; j++) {
+    if (j === i) continue;
+    const n = [pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]];
+    poly = clip(poly, n, (n[0] * (pts[i][0] + pts[j][0]) + n[1] * (pts[i][1] + pts[j][1])) / 2, j);
+  }
+  return poly;
+}
+function areaCent(poly) {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length], f = p.x * q.y - q.x * p.y;
+    a += f; cx += (p.x + q.x) * f; cy += (p.y + q.y) * f;
+  }
+  a /= 2; return { a: Math.abs(a), x: cx / (6 * a), y: cy / (6 * a) };
+}
+const inside = (poly, x, y) => {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+    if ((poly[i].y > y) !== (poly[j].y > y) && x < (poly[j].x - poly[i].x) * (y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x) c = !c;
+  return c;
+};
+
+function buildGeo(total) {
+  const r = rnd(20261031), a1 = r() * 6.28, b1 = r() * 6.28, c1 = r() * 6.28;
+  const R = (th) => 1 + .09 * Math.sin(2 * th + a1) + .07 * Math.sin(3 * th + b1) + .045 * Math.sin(5 * th + c1);
+  outline = [];
+  for (let k = 0; k < 90; k++) { const th = k / 90 * 6.2832; outline.push({ x: Math.cos(th) * R(th) * 1.12, y: Math.sin(th) * R(th), t: -1 }); }
+  // 바깥 고리 / 중간 고리 / 가운데 순으로 시드를 놓고 흔든 뒤 Lloyd 로 살짝만 정돈
+  const mid = Math.min(5, Math.max(total - 1, 0)), outer = Math.max(total - 1 - mid, 0), pts = [[0, 0]].slice(0, total ? 1 : 0);
+  const ring = (n, rad, off) => { for (let k = 0; k < n; k++) {
+    const th = off + (k + (r() - .5) * .5) / n * 6.2832, rr = rad * (1 + (r() - .5) * .35);
+    pts.push([Math.cos(th) * R(th) * 1.12 * rr, Math.sin(th) * R(th) * rr]); } };
+  ring(mid, .42, r() * 6.28); ring(outer, .8, r() * 6.28);
+  for (let it = 0; it < 3; it++) for (let i = 0; i < pts.length; i++) {
+    const c = areaCent(cellOf(i, pts, outline)); pts[i] = [pts[i][0] * .45 + c.x * .55, pts[i][1] * .45 + c.y * .55];
+  }
+  bb = { x0: Math.min(...outline.map(q => q.x)), x1: Math.max(...outline.map(q => q.x)), y0: Math.min(...outline.map(q => q.y)), y1: Math.max(...outline.map(q => q.y)) };
+  seeds = pts; polys = pts.map((_, i) => cellOf(i, pts, outline));
+  const ac = polys.map(areaCent); areas = ac.map(c => c.a); cents = ac.map(c => [c.x, c.y]);
+  nbrs = polys.map(p => new Set(p.map(q => q.t).filter(t => t >= 0)));
+  // 구역 안 건물 블록(고정 시드)
+  blocks = polys.map((p, s) => {
+    const rr = rnd(s * 7919 + 13), xs = p.map(q => q.x), ys = p.map(q => q.y), out = [];
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    for (let n = areas[s] * 900, tries = 0; out.length < n && tries < 4000; tries++) {
+      const x = x0 + rr() * (x1 - x0), y = y0 + rr() * (y1 - y0);
+      if (inside(p, x, y)) out.push({ x, y, w: .018 + rr() * .04, h: .018 + rr() * .04, ph: rr() * 40, hot: rr() });
+    }
+    return out;
+  });
+}
+
+// ---------- 구역 배정: 기록에는 유저별 장수만 있어서, 한 번 잡은 구역은 그대로 두고
+// 늘어날 땐 이미 쓰던 구역(없으면 이름으로 정한 고향) 가까운 빈 구역을 준다.
+function allocate() {
+  const total = data.total, n = users.length, d2 = (a, b) => Math.hypot(seeds[a][0] - seeds[b][0], seeds[a][1] - seeds[b][1]);
+  const mine = users.map(() => []), owner = new Array(total).fill(-1);
+  slotsAt = [];
+  for (const fr of data.frames) {
+    for (let u = 0; u < n; u++) while (mine[u].length > fr[u][0]) owner[mine[u].pop()] = -1;
+    for (let u = 0; u < n; u++) while (mine[u].length < fr[u][0]) {
+      let best = -1, bd = 1e9;
+      const home = hash(users[u]) % total;
+      for (let s = 0; s < total; s++) {
+        if (owner[s] !== -1) continue;
+        const d = mine[u].length ? Math.min(...mine[u].map(m => d2(m, s))) : d2(home, s) + (hash(users[u] + s) % 100) / 1000;
+        if (d < bd) { bd = d; best = s; }
+      }
+      if (best < 0) break;
+      owner[best] = u; mine[u].push(best);
+    }
+    // 구역별 util: 유저의 GPU별 util 목록을 구역 번호 순으로 하나씩 나눠 준다
+    const su = new Array(total).fill(0);
+    for (let u = 0; u < n; u++) [...mine[u]].sort((a, b) => a - b).forEach((s, k) => { su[s] = fr[u][2][k] ?? fr[u][1]; });
+    slotsAt.push({ owner: owner.slice(), util: fr.map(c => c[1]), su });
+  }
+  state = Array.from({ length: total }, () => ({ u: -1, lv: 0, su: 0 }));
+  lab = {};
+}
+
+// ---------- 그리기
+let U = 1, cx0 = 0, cy0 = 0;
+const X = (x) => cx0 + x * U, Y = (y) => cy0 + y * U;
+let FR = { x: 0, y: 0, s: 1 };   // 지도를 감싸는 정사각형 틀(화면 좌표). GIF 는 이 영역만 저장한다.
+function layout(ex) {
+  const bw = bb.x1 - bb.x0, bh = bb.y1 - bb.y0, fs = Math.max(bw, bh) + .5, mx = (bb.x0 + bb.x1) / 2, my = (bb.y0 + bb.y1) / 2;
+  if (ex) { U = (W - 6) / fs; cx0 = W / 2 - mx * U; cy0 = H / 2 - my * U; }
+  else {
+    U = Math.min(W * .98, H - 215) / fs;                   // 틀의 폭을 화면 폭에 거의 맞춤 (세로가 모자라면 세로 기준)
+    cx0 = W / 2 - mx * U; cy0 = (H - 190) / 2 + 6 - my * U;
+  }
+  FR = { x: cx0 + (mx - fs / 2) * U, y: cy0 + (my - fs / 2) * U, s: fs * U };
+}
+const path = (p) => { ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(X(q.x), Y(q.y)) : ctx.moveTo(X(q.x), Y(q.y))); ctx.closePath(); };
+const rr = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
+
+function bg(ex) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#02010a'; ctx.fillRect(0, 0, W, H);
+  // 정사각형 틀 안쪽: 은은한 배경 + 격자
+  ctx.save(); ctx.beginPath(); ctx.rect(FR.x, FR.y, FR.s, FR.s); ctx.clip();
+  const g = ctx.createRadialGradient(FR.x + FR.s / 2, FR.y + FR.s / 2, 10, FR.x + FR.s / 2, FR.y + FR.s / 2, FR.s * .75);
+  g.addColorStop(0, '#120a30'); g.addColorStop(1, '#050316'); ctx.fillStyle = g; ctx.fillRect(FR.x, FR.y, FR.s, FR.s);
+  ctx.strokeStyle = '#19f3ff12'; ctx.lineWidth = 1; const st = Math.max(24, FR.s / 18);
+  ctx.beginPath();
+  for (let x = FR.x; x <= FR.x + FR.s; x += st) { ctx.moveTo(x, FR.y); ctx.lineTo(x, FR.y + FR.s); }
+  for (let y = FR.y; y <= FR.y + FR.s; y += st) { ctx.moveTo(FR.x, y); ctx.lineTo(FR.x + FR.s, y); }
+  ctx.stroke(); ctx.restore();
+}
+
+function drawCell(s, t) {
+  const st = state[s], lv = st.lv, u = st.u, h = u >= 0 ? hue(users[u]) : 195;
+  const L = u >= 0 ? Math.pow(Math.min(Math.max(st.su, 0) / 100, 1), .85) : 0;   // 0(꺼짐) ~ 1(풀가동)
+  const col = (l, a) => `hsla(${h},100%,${l}%,${a})`;
+  ctx.save();
+  path(polys[s]);
+  ctx.fillStyle = u >= 0 ? `hsla(${h},75%,${3 + 15 * lv * L}%,1)` : '#0b0720'; ctx.fill();
+  ctx.clip();
+  // 건물 블록: util 이 높을수록 밝고 빠르게, 낮으면 거의 꺼짐
+  for (const b of blocks[s]) {
+    const on = lv > .02 ? lv * (.04 + .96 * L * (.55 + .45 * Math.sin(t * .003 * (.4 + L * 1.2) + b.ph))) * (b.hot > .35 ? 1 : .3) : 0;
+    ctx.fillStyle = on > 0 ? col(32 + 42 * on, .06 + .9 * on) : 'rgba(25,243,255,.07)';
+    ctx.fillRect(X(b.x), Y(b.y), b.w * U, b.h * U);
+  }
+  // util 이 낮은 구역은 어둡게 눌러 줌
+  if (u >= 0) { ctx.fillStyle = `rgba(3,2,12,${.62 * (1 - L) * lv})`; path(polys[s]); ctx.fill(); }
+  if (lv > .05) { ctx.shadowColor = col(60, 1); ctx.shadowBlur = 28 * lv * L; ctx.strokeStyle = col(60, .5 * lv * L); ctx.lineWidth = 3; path(polys[s]); ctx.stroke(); }
+  ctx.restore();
+}
+
+function drawEdges() {
+  // 구역 경계: 같은 유저끼리는 거의 안 보이게(하나의 영토처럼), 다르면 선명하게
+  for (let s = 0; s < polys.length; s++) {
+    const p = polys[s], a = state[s];
+    for (let i = 0; i < p.length; i++) {
+      const q = p[(i + 1) % p.length], o = p[i].t;
+      if (o < 0 || o < s) continue;
+      const b = state[o], same = a.u >= 0 && a.u === b.u;
+      ctx.beginPath(); ctx.moveTo(X(p[i].x), Y(p[i].y)); ctx.lineTo(X(q.x), Y(q.y));
+      if (same) { ctx.strokeStyle = `hsla(${hue(users[a.u])},100%,70%,.16)`; ctx.lineWidth = 1; }
+      else if (a.u < 0 && b.u < 0) { ctx.strokeStyle = 'rgba(25,243,255,.2)'; ctx.lineWidth = 1; }
+      else { ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 1.2; }
+      ctx.stroke();
+    }
+  }
+  // 지도 바깥(틀 안쪽)은 어둡게, 지도 외곽선과 정사각형 틀은 밝은 선
+  ctx.save();
+  ctx.beginPath(); ctx.rect(FR.x, FR.y, FR.s, FR.s);
+  outline.forEach((q, i) => i ? ctx.lineTo(X(q.x), Y(q.y)) : ctx.moveTo(X(q.x), Y(q.y))); ctx.closePath();
+  ctx.fillStyle = 'rgba(1,0,6,.62)'; ctx.fill('evenodd');
+  ctx.lineJoin = 'round'; ctx.shadowColor = '#19f3ff'; ctx.shadowBlur = 16; ctx.strokeStyle = '#7ffaff'; ctx.lineWidth = 2.5; path(outline); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.strokeStyle = '#eaffff'; ctx.lineWidth = 1; path(outline); ctx.stroke();
+  const ins = exporting ? 3 : 0;
+  ctx.shadowColor = '#ff2bd6'; ctx.shadowBlur = 12; ctx.strokeStyle = '#ff5fe0'; ctx.lineWidth = 2;
+  ctx.strokeRect(FR.x + ins + 1, FR.y + ins + 1, FR.s - 2 * ins - 2, FR.s - 2 * ins - 2);
+  ctx.restore();
+}
+
+// 유저의 영토 중 가장 큰 덩어리(인접 구역 묶음)
+function bigTerritory(sl, u) {
+  const mine = []; sl.owner.forEach((o, s) => { if (o === u) mine.push(s); });
+  const seen = new Set(); let best = null;
+  for (const s0 of mine) {
+    if (seen.has(s0)) continue;
+    const comp = [], q = [s0]; seen.add(s0);
+    while (q.length) { const s = q.pop(); comp.push(s); for (const n of nbrs[s]) if (sl.owner[n] === u && !seen.has(n)) { seen.add(n); q.push(n); } }
+    const area = comp.reduce((a, s) => a + areas[s], 0);
+    if (!best || area > best.area) best = { comp, area };
+  }
+  return best;
+}
+
+function drawLabels(sl, dt) {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const font = (px) => `bold ${px}px "Arial Narrow", Impact, "Malgun Gothic", sans-serif`;
+  const labelCell = {};
+  for (let u = 0; u < users.length; u++) {
+    const T = bigTerritory(sl, u);
+    if (!T) { delete lab[u]; continue; }
+    // 영토 무게중심, 영토 밖이면 가장 큰 구역의 중심
+    let x = 0, y = 0; for (const s of T.comp) { x += cents[s][0] * areas[s]; y += cents[s][1] * areas[s]; }
+    x /= T.area; y /= T.area;
+    const big = T.comp.reduce((a, s) => areas[s] > areas[a] ? s : a, T.comp[0]);
+    if (!T.comp.some(s => inside(polys[s], x, y))) [x, y] = cents[big];
+    const L = lab[u] = lab[u] || { x, y };
+    const k = 1 - Math.exp(-dt * 7); L.x += (x - L.x) * k; L.y += (y - L.y) * k;
+    const side = Math.sqrt(T.area) * U, lv = Math.max(...T.comp.map(s => state[s].u === u ? state[s].lv : 0));
+    const g = sl.owner.filter(o => o === u).length, h = hue(users[u]);
+    let fs = Math.min(Math.max(side * .3, 15), 54);
+    ctx.font = font(fs); const w = ctx.measureText(users[u]).width; if (w > side * 1.15) { fs *= side * 1.15 / w; ctx.font = font(fs); }
+    ctx.save(); ctx.globalAlpha = lv;
+    ctx.shadowColor = `hsl(${h},100%,60%)`; ctx.shadowBlur = 16; ctx.fillStyle = `hsl(${h},100%,86%)`;
+    ctx.fillText(users[u], X(L.x), Y(L.y) - fs * .12);
+    ctx.shadowBlur = 8; ctx.font = font(fs * .5); ctx.fillStyle = `hsl(${h},90%,76%)`;
+    ctx.fillText(`${g} GPU`, X(L.x), Y(L.y) + fs * .52);
+    ctx.restore();
+    labelCell[big] = fs * 1.15;     // 이 구역의 util 은 이름 아래로 비켜서 표시
+  }
+  // 구역별 utilization
+  for (let s = 0; s < polys.length; s++) {
+    const st = state[s]; if (st.u < 0 || st.lv < .05) continue;
+    const h = hue(users[st.u]), side = Math.sqrt(areas[s]) * U, fs = Math.min(Math.max(side * .13, 10), 18);
+    const off = labelCell[s] ? labelCell[s] + fs * .4 : 0;
+    const x = X(cents[s][0]), y = Y(cents[s][1]) + off, bw = fs * 3.2;
+    ctx.save(); ctx.globalAlpha = st.lv; ctx.font = font(fs); ctx.fillStyle = `hsl(${h},80%,80%)`;
+    ctx.fillText(`${Math.round(st.su)}%`, x, y);
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(x - bw / 2, y + fs * .75, bw, 3);
+    ctx.fillStyle = `hsl(${h},100%,65%)`; ctx.fillRect(x - bw / 2, y + fs * .75, bw * Math.min(st.su / 100, 1), 3);
+    ctx.restore();
+  }
+}
+
+function draw(t, dt, ex) {
+  layout(ex); bg(ex);
+  const sl = slotsAt[Math.min(Math.floor(playhead), slotsAt.length - 1)];
+  for (let s = 0; s < state.length; s++) {   // 점유가 바뀌면 꺼졌다가 새 주인 색으로 켜짐
+    const st = state[s], want = sl.owner[s];
+    if (st.u !== want) { st.lv -= dt * 4; if (st.lv <= 0) { st.u = want; st.lv = 0; } }
+    else st.lv = want >= 0 ? Math.min(1, st.lv + dt * 3) : 0;
+    st.su += (sl.su[s] - st.su) * (1 - Math.exp(-dt * 6));
+  }
+  for (let s = 0; s < polys.length; s++) drawCell(s, t);
+  drawEdges();
+  drawLabels(sl, dt);
+}
+
+// ---------- HUD
+function hud() {
+  const idx = Math.min(Math.floor(playhead), slotsAt.length - 1), sl = slotsAt[idx], ts = data.start + playhead * data.step;
+  $('clock').textContent = fmtT(ts);
+  const cnt = users.map((_, u) => sl.owner.filter(o => o === u).length), used = cnt.reduce((a, b) => a + b, 0);
+  $('stat').textContent = `GPU ${used}/${data.total} 사용 중 · 여유 ${Math.max(data.total - used, 0)}`;
+  const rows = users.map((u, k) => ({ u, g: cnt[k], util: sl.util[k] })).sort((a, b) => b.g - a.g);
+  $('board').innerHTML = rows.map(r => {
+    const c = `hsl(${hue(r.u)},100%,65%)`;
+    return `<div class="r ${r.g ? '' : 'idle'}"><span class="n" style="color:${c}">${r.u}</span><span>${r.g ? r.g + '장 · ' + Math.round(r.util) + '%' : '–'}</span>` +
+      `<span class="b"><i style="width:${r.g / data.total * 100}%;background:${c};color:${c}"></i></span></div>`;
+  }).join('');
+  if (!seeking) $('seek').value = Math.round(playhead / (data.frames.length - 1) * 1000);
+}
+
+function feedCheck(prev, idx) {
+  const f = data.frames, box = $('feed'), t = data.start + idx * data.step;
+  for (let u = 0; u < users.length; u++) {
+    const d = f[idx][u][0] - f[prev][u][0];
+    if (!d) continue;
+    const el = document.createElement('div');
+    el.style.color = d > 0 ? `hsl(${hue(users[u])},100%,70%)` : '#7a8';
+    el.textContent = `${fmtT(t)}  ${users[u]}  ${d > 0 ? '▲ +' : '▼ '}${d} GPU`;
+    box.prepend(el);
+    setTimeout(() => el.remove(), 9000);
+  }
+  while (box.children.length > 6) box.lastChild.remove();
+}
+
+// ---------- 루프
+function loop(t) {
+  const dt = Math.min((t - lastT) / 1000, .1); lastT = t;
+  if (data && !exporting) {
+    if (playing && !seeking) {
+      const n = data.frames.length - 1;
+      playhead += dt * 12 * speedMul;   // 초당 12프레임 (프레임 하나 = '프레임당' 시간)
+      if (playhead >= n) { playhead = 0; lastIdx = -1; $('feed').replaceChildren(); }
+    }
+    const idx = Math.floor(playhead);
+    if (idx !== lastIdx) { if (lastIdx >= 0 && idx === lastIdx + 1) feedCheck(lastIdx, idx); lastIdx = idx; }
+    draw(t, dt); hud();
+  }
+  requestAnimationFrame(loop);
+}
+
+async function load(start, end, step) {
+  $('msg').textContent = 'LOADING GRID…'; $('msg').hidden = false;
+  try {
+    const r = await fetch(`api/history?start=${start}&end=${end}` + (step ? `&step=${step}` : ''));
+    if (r.status === 401) { location.href = './'; return; }
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    data = j; users = j.users; buildGeo(j.total); allocate();
+    playhead = 0; lastIdx = -1; $('feed').replaceChildren();
+    $('from').value = toLocal(j.start); $('to').value = toLocal(j.end);
+    stepNote = step && j.step !== step ? ` · 요청한 ${Math.round(step / 60)}분이 서버에서 ${Math.round(j.step / 60)}분으로 바뀌었어요 (서버를 재시작하지 않았다면 재시작해 주세요)` : '';
+    syncStepUI(req.b - req.a, j.step); updateInfo();
+    if (!j.frames.length) { data = null; $('msg').textContent = 'NO DATA'; } else $('msg').hidden = true;
+  } catch (e) { data = null; $('msg').textContent = 'SIGNAL LOST — ' + e.message; $('msg').hidden = false; }
+}
+
+// ---------- GIF 저장 (외부 라이브러리 없이: 팔레트 양자화 + LZW 인코딩)
+function lzw(px, minBits = 8) {
+  const CLEAR = 1 << minBits, EOI = CLEAR + 1, out = [], first = minBits + 1, start = CLEAR + 2; let size = first, next = start, acc = 0, nb = 0;
+  const put = (c) => { acc |= c << nb; nb += size; while (nb >= 8) { out.push(acc & 255); acc >>>= 8; nb -= 8; } };
+  let dict = new Map(), prefix = px[0]; put(CLEAR);
+  for (let i = 1; i < px.length; i++) {
+    const k = px[i], key = (prefix << 8) | k, v = dict.get(key);
+    if (v !== undefined) { prefix = v; continue; }
+    put(prefix);
+    if (next < 4096) { dict.set(key, next); if (next === (1 << size) && size < 12) size++; next++; }
+    else { put(CLEAR); dict.clear(); size = first; next = start; }
+    prefix = k;
+  }
+  put(prefix); put(EOI); if (nb > 0) out.push(acc & 255);
+  return out;
+}
+
+function medianCut(hist, maxColors = 256) {       // hist[15비트 색] = 개수  ->  {pal: Uint8Array(768), lut: Int16Array(32768)}
+  const cols = []; for (let i = 0; i < 32768; i++) if (hist[i]) cols.push({ c: [(i >> 10) & 31, (i >> 5) & 31, i & 31], n: hist[i], i });
+  let boxes = [cols];
+  while (boxes.length < maxColors) {
+    let bi = -1, bs = 0, bch = 0;
+    boxes.forEach((bx, k) => {
+      if (bx.length < 2) return;
+      const mn = [31, 31, 31], mx = [0, 0, 0]; let pop = 0;
+      for (const q of bx) { pop += q.n; for (let ch = 0; ch < 3; ch++) { mn[ch] = Math.min(mn[ch], q.c[ch]); mx[ch] = Math.max(mx[ch], q.c[ch]); } }
+      for (let ch = 0; ch < 3; ch++) { const sc = (mx[ch] - mn[ch]) * Math.sqrt(pop); if (sc > bs) { bs = sc; bi = k; bch = ch; } }
+    });
+    if (bi < 0) break;
+    const bx = boxes[bi].sort((a, b) => a.c[bch] - b.c[bch]), half = bx.reduce((a, q) => a + q.n, 0) / 2;
+    let acc = 0, cut = 1; for (let i = 0; i < bx.length - 1; i++) { acc += bx[i].n; cut = i + 1; if (acc >= half) break; }
+    boxes.splice(bi, 1, bx.slice(0, cut), bx.slice(cut));
+  }
+  const pal = new Uint8Array(128 * 3), lut = new Int16Array(32768).fill(-1);   // 128칸 중 마지막(127)은 투명색 자리
+  boxes.forEach((bx, k) => {
+    let n = 0, r = 0, g = 0, b = 0;
+    for (const q of bx) { n += q.n; r += q.c[0] * q.n; g += q.c[1] * q.n; b += q.c[2] * q.n; lut[q.i] = k; }
+    pal[k * 3] = Math.round(r / n * 8 + 4); pal[k * 3 + 1] = Math.round(g / n * 8 + 4); pal[k * 3 + 2] = Math.round(b / n * 8 + 4);
+  });
+  return { pal, lut, n: boxes.length };
+}
+
+function quantize(img, q) {      // RGBA -> 팔레트 인덱스
+  const d = img.data, out = new Uint8Array(d.length >> 2), { pal, lut, n } = q;
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+    const key = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+    let k = lut[key];
+    if (k < 0) {                // 샘플에 없던 색: 가장 가까운 팔레트 색 (결과를 기억해 둠)
+      let bd = 1e9; k = 0;
+      for (let p = 0; p < n; p++) { const dr = pal[p * 3] - d[i], dg = pal[p * 3 + 1] - d[i + 1], db = pal[p * 3 + 2] - d[i + 2], dd = dr * dr + dg * dg + db * db; if (dd < bd) { bd = dd; k = p; } }
+      lut[key] = k;
+    }
+    out[j] = k;
+  }
+  return out;
+}
+
+const TRANS = 127;     // 팔레트의 투명색 번호
+function gifBlob(w, h, pal, frames, delays) {   // frames[i] = {x, y, w, h, data}, delays[i] = 1/100초
+  const parts = [], u16 = (v) => [v & 255, v >> 8];
+  parts.push(new Uint8Array([...'GIF89a'].map(c => c.charCodeAt(0)).concat(u16(w), u16(h), [0xF6, 0, 0])), pal,
+    new Uint8Array([0x21, 0xFF, 0x0B, ...[...'NETSCAPE2.0'].map(c => c.charCodeAt(0)), 3, 1, 0, 0, 0]));
+  frames.forEach((f, i) => {
+    // 처리 방식 1(그대로 두기) + 투명색 사용: 바뀐 픽셀만 위에 덧그린다
+    parts.push(new Uint8Array([0x21, 0xF9, 4, 0x05, ...u16(delays[i]), TRANS, 0, 0x2C, ...u16(f.x), ...u16(f.y), ...u16(f.w), ...u16(f.h), 0, 7]));
+    for (let k = 0; k < f.data.length; k += 255) { const c = f.data.slice(k, k + 255); parts.push(new Uint8Array([c.length, ...c])); }
+    parts.push(new Uint8Array([0]));
+  });
+  parts.push(new Uint8Array([0x3B]));
+  return new Blob(parts, { type: 'image/gif' });
+}
+
+// 이전 화면(shown)과 거의 같은 픽셀은 건드리지 않고, 달라진 영역만 잘라서 인코딩 (거의 같다 = 팔레트 색 차이가 작음)
+function diffFrame(idx, shown, pal, W, H, tol = 300) {
+  const mask = new Uint8Array(idx.length); let x0 = W, x1 = -1, y0 = H, y1 = -1;
+  for (let j = 0, y = 0; y < H; y++) for (let x = 0; x < W; x++, j++) {
+    const a = idx[j], b = shown[j];
+    if (a === b) continue;
+    const dr = pal[a * 3] - pal[b * 3], dg = pal[a * 3 + 1] - pal[b * 3 + 1], db = pal[a * 3 + 2] - pal[b * 3 + 2];
+    if (dr * dr + dg * dg + db * db <= tol) continue;
+    mask[j] = 1; shown[j] = a;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return tinyFrame();
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, sub = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = (y0 + y) * W + x0 + x; sub[y * w + x] = mask[j] ? idx[j] : TRANS; }
+  return { x: x0, y: y0, w, h, data: lzw(sub, 7) };
+}
+const tinyFrame = () => ({ x: 0, y: 0, w: 1, h: 1, data: lzw(new Uint8Array([TRANS]), 7) });   // 아무것도 안 바뀌는 프레임(시간만 흐름)
+
+function snapState(sl) {
+  state.forEach((st, s) => { st.u = sl.owner[s]; st.lv = st.u >= 0 ? 1 : 0; st.su = sl.su[s]; });
+  lab = {};
+}
+
+async function exportMedia(mode) {   // 'gif' | 'webm' | 'mp4'
+  if (!data || exporting) return;
+  const video = mode !== 'gif';
+  let mime = '';
+  if (video) {         // 영상: 브라우저의 MediaRecorder 로 녹화 (지원하는 형식만)
+    const cands = mode === 'mp4' ? ['video/mp4;codecs=avc1', 'video/mp4'] : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    mime = typeof MediaRecorder !== 'undefined' ? (cands.find(m => MediaRecorder.isTypeSupported(m)) || '') : '';
+    if (!mime) { alert(`이 브라우저는 ${mode.toUpperCase()} 저장을 지원하지 않아요.` + (mode === 'mp4' ? ' WebM 으로 저장해 보세요.' : '')); return; }
+  }
+  const btn = $(mode), label0 = btn.textContent, keepHead = playhead;
+  exporting = true; updateSave();
+  // GIF: 용량을 줄이는 옵션 적용 / 영상: 원본 그대로(640px, 깜빡임 유지, 33ms 고정)
+  const EW = video ? 640 : (+$('gifsz').value || 480), EH = EW, K = EW / 640, MS = video ? 33 : (+$('gifms').value || 66), FPS = 1000 / MS, flick = video || $('gifflick').checked;
+  const off = document.createElement('canvas'); off.width = EW; off.height = EH;
+  const octx = off.getContext('2d', { willReadFrequently: !video });
+  const nF = data.frames.length, count = nF, pos = (k) => k, life = Math.round(2500 / MS);   // 프레임 하나도 빼지 않음: 길이 = 프레임 수 × 간격
+  const stamp = (p) => fmtT(data.start + p * data.step);
+  const idxAt = (p) => Math.min(Math.floor(p), slotsAt.length - 1);
+  const eventsBetween = (i0, i1) => {          // 두 프레임 사이에 장수가 바뀐 유저들
+    const r = [];
+    for (let u = 0; u < users.length; u++) {
+      const d = data.frames[i1][u][0] - data.frames[i0][u][0];
+      if (d) r.push({ txt: `${fmtT(data.start + i1 * data.step)}  ${users[u]}  ${d > 0 ? '▲ +' : '▼ '}${d} GPU`, color: d > 0 ? `hsl(${hue(users[u])},100%,72%)` : '#8fb8a0' });
+    }
+    return r;
+  };
+  const evs = [];     // {txt, color, born}, 최신이 위. 약 2.5초 보이고 최대 4줄
+  const addEvents = (k0, k1, born) => {
+    if (k0 !== null && k1 > k0) evs.unshift(...eventsBetween(idxAt(pos(k0)), idxAt(pos(k1))).map(e => ({ ...e, born })));
+    while (evs.length && (evs.length > 4 || born - evs[evs.length - 1].born > life)) evs.pop();
+  };
+  const drawLog = () => {                      // 오른쪽 아래: 최신이 위, 오른쪽 정렬
+    if (!evs.length) return;
+    ctx.font = `${13 * K}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+    evs.forEach((e, i) => {
+      const y = EH - 20 * K - (evs.length - 1 - i) * 19 * K, w = ctx.measureText(e.txt).width;
+      ctx.fillStyle = 'rgba(2,1,10,.6)'; ctx.fillRect(EW - 16 * K - w - 8 * K, y - 14 * K, w + 16 * K, 19 * K);
+      ctx.fillStyle = e.color; ctx.fillText(e.txt, EW - 16 * K, y);
+    });
+  };
+  const frame = (p, t, dt, grab = true) => {
+    ctx = octx; W = EW; H = EH; dpr = 1; playhead = p;
+    try {
+      draw(flick ? t : 0, dt, true);   // GIF 에서 깜빡임을 끄면 시간 고정 -> 건물 불빛이 안 변해 프레임 차이가 작아짐
+      // 시간 표시: 화면의 시계와 같은 모양(흰 글씨 + 분홍 빛)
+      ctx.font = `bold ${26 * K}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      if ('letterSpacing' in ctx) ctx.letterSpacing = `${1.5 * K}px`;
+      ctx.fillStyle = '#fff'; ctx.shadowColor = '#ff2bd6'; ctx.shadowBlur = 10 * K; ctx.fillText(stamp(p), 18 * K, 42 * K);
+      ctx.shadowColor = '#fff'; ctx.shadowBlur = 2; ctx.fillText(stamp(p), 18 * K, 42 * K);
+      ctx.shadowBlur = 0; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      drawLog();
+      return grab ? ctx.getImageData(0, 0, EW, EH) : null;
+    } finally { ctx = mainCtx; resize(); }
+  };
+  const save = (blob, ext) => {
+    const a = document.createElement('a'), tag = (ts) => { const d = new Date(ts * 1000); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`; };
+    a.href = URL.createObjectURL(blob); a.download = `neon-grid_${tag(data.start)}_${tag(data.end)}.${ext}`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  try {
+    if (video) {
+      // 실제 시간에 맞춰 한 프레임씩 그리면서 녹화한다 (약 10초 + 앞뒤 0.5초). 녹화 중엔 이 탭을 보이는 상태로 두어야 한다.
+      const track = off.captureStream(0).getVideoTracks()[0];
+      const rec = new MediaRecorder(track ? new MediaStream([track]) : off.captureStream(0), { mimeType: mime, videoBitsPerSecond: 6000000 });
+      const chunks = []; rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      const stopped = new Promise(r => { rec.onstop = r; });
+      snapState(slotsAt[0]); rec.start();
+      const hold = Math.round(500 / MS), total = count + 2 * hold, t0 = performance.now(); let prev = null;
+      for (let j = 0; j < total; j++) {
+        const k = Math.min(Math.max(j - hold, 0), count - 1);
+        addEvents(prev, k, j); prev = k;
+        frame(pos(k), j * MS, MS / 1000, false);
+        if (track && track.requestFrame) track.requestFrame();
+        btn.textContent = `${mode.toUpperCase()} 녹화 중 ${Math.round((j + 1) / total * 100)}%`;
+        await new Promise(r => setTimeout(r, Math.max(t0 + (j + 1) * MS - performance.now(), 0)));
+      }
+      rec.stop(); await stopped;
+      save(new Blob(chunks, { type: mime.split(';')[0] }), mode);
+    } else {
+      // 1) 팔레트: 전 구간에서 골라 찍은 몇 장의 색 분포로 정한다
+      const hist = new Uint32Array(32768);
+      for (let k = 0; k < 12; k++) {
+        const p = pos(Math.round(k * (count - 1) / 11)), i1 = idxAt(p); snapState(slotsAt[i1]);
+        evs.length = 0; addEvents(null, 0, 0); evs.push(...eventsBetween(Math.max(0, i1 - 3), i1).slice(0, 4).map(e => ({ ...e, born: 0 })));
+        const d = frame(p, k * 900, 1).data;
+        for (let i = 0; i < d.length; i += 12) hist[((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3)]++;
+        await tick();
+      }
+      evs.length = 0;
+      const q = medianCut(hist, TRANS);   // 127색 + 투명색 1칸
+      // 2) 프레임 렌더 + 인코딩 (바뀐 부분만)
+      snapState(slotsAt[0]);
+      const out = []; let shown = null;
+      for (let k = 0; k < count; k++) {
+        addEvents(k > 0 ? k - 1 : null, k, k);
+        const idx = quantize(frame(pos(k), k * 1000 / FPS, 1 / FPS), q);
+        if (!shown) { shown = idx.slice(); out.push({ x: 0, y: 0, w: EW, h: EH, data: lzw(idx, 7) }); }
+        else out.push(diffFrame(idx, shown, q.pal, EW, EH));
+        btn.textContent = `GIF 만드는 중 ${Math.round((k + 1) / count * 100)}%`;
+        await tick();
+      }
+      // 첫/마지막 장면은 아무것도 안 바뀌는 작은 프레임을 이어 붙여 약 0.5초 유지 (긴 지연 한 장을 이상하게 다루는 재생기 대비)
+      const hold = Math.max(Math.round(500 / MS) - 1, 0), seq = [out[0], ...Array.from({ length: hold }, tinyFrame), ...out.slice(1)];
+      if (out.length > 1) seq.push(...Array.from({ length: hold }, tinyFrame));
+      // GIF 지연은 1/100초 단위라 66/33ms 를 그대로 못 쓴다 -> 누적 오차를 나눠 평균이 정확히 맞게 (예: 7,6,7,7,6,…)
+      const delays = seq.map((_, j) => Math.round((j + 1) * MS / 10) - Math.round(j * MS / 10));
+      save(gifBlob(EW, EH, q.pal, seq, delays), 'gif');
+    }
+  } catch (e) { alert(`${mode.toUpperCase()} 저장에 실패했어요: ` + e.message); }
+  finally {
+    ctx = mainCtx; resize(); playhead = keepHead; snapState(slotsAt[idxAt(playhead)]);
+    exporting = false; btn.textContent = label0; updateSave();
+  }
+}
+['gif', 'webm', 'mp4'].forEach(m => { $(m).onclick = () => exportMedia(m); });
+
+// ---------- 조작
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '⏸' : '▶'; };
+$('speed').onchange = (e) => { speedMul = +e.target.value; };
+$('seek').oninput = (e) => { seeking = true; if (data) { playhead = e.target.value / 1000 * (data.frames.length - 1); lastIdx = Math.floor(playhead); $('feed').replaceChildren(); } };
+$('seek').onchange = () => { seeking = false; };
+const toLocal = (ts) => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+// ---- 프레임당 시간(= 재생 속도): 5분/10분/30분/1시간/4시간 + 직접 입력(분)
+const STEPS = [300, 600, 1800, 3600, 14400];
+const okStep = (span, st) => span / st >= 50;   // 프레임이 너무 적어지는 선택지만 비활성 (많은 건 선택 가능, 대신 저장을 막음)
+function pickStep(span) {
+  if (userStep) {
+    const custom = !STEPS.includes(userStep);
+    if (custom ? span / userStep >= 2 : okStep(span, userStep)) return userStep;
+  }
+  return STEPS.find(st => okStep(span, st) && span / st <= 400) || [...STEPS].reverse().find(st => okStep(span, st)) || STEPS[0];   // 처음엔 400프레임 이하가 되는 가장 작은 간격
+}
+function syncStepUI(span, step) {
+  const ticks = [...document.querySelectorAll('#stepbox .ticks i')], idx = STEPS.indexOf(step);
+  ticks.forEach((el, i) => { el.classList.toggle('off', !okStep(span, STEPS[i])); el.classList.toggle('on', i === idx); });
+  if (idx >= 0) { $('step').value = idx; $('stepmin').value = ''; } else $('stepmin').value = Math.round(step / 60);
+}
+const SAVE_MAX = 600;     // 이보다 프레임이 많으면 GIF/WebM/MP4 저장을 막는다 (너무 오래 걸리고 너무 커짐)
+let stepNote = '';
+function updateSave() {
+  const n = data ? data.frames.length : 0, bad = n > SAVE_MAX;
+  ['gif', 'webm', 'mp4'].forEach(id => {
+    const b = $(id); if (b.dataset.t === undefined) b.dataset.t = b.title || '';
+    b.disabled = exporting || bad || !n;
+    b.title = bad ? `프레임이 ${n}개라 저장할 수 없어요 (최대 ${SAVE_MAX}개). 프레임당 시간을 늘리거나 범위를 줄여 주세요.` : b.dataset.t;
+  });
+}
+function updateInfo() {
+  if (!data) return;
+  const n = data.frames.length, ms = +$('gifms').value || 66, bad = n > SAVE_MAX;
+  $('finfo').textContent = `${n}프레임` + (bad ? ` · 저장 불가(최대 ${SAVE_MAX})` : ` · GIF/영상 약 ${Math.round(n * ms / 100) / 10}초`) + stepNote;
+  updateSave();
+}
+$('gifms').addEventListener('change', updateInfo);
+function requestLoad(a, b) { req = { a, b }; load(a, b, pickStep(b - a)); }
+$('step').oninput = (e) => {          // 비활성 칸에 걸리면 가장 가까운 활성 칸으로
+  const span = req.b - req.a; let i = +e.target.value;
+  if (!okStep(span, STEPS[i])) {
+    const on = STEPS.map((st, k) => k).filter(k => okStep(span, STEPS[k]));
+    if (!on.length) return;
+    i = on.reduce((best, k) => Math.abs(k - i) < Math.abs(best - i) ? k : best, on[0]);
+    e.target.value = i;
+  }
+  document.querySelectorAll('#stepbox .ticks i').forEach((el, k) => el.classList.toggle('on', k === i));
+};
+$('step').onchange = () => { userStep = STEPS[+$('step').value]; $('stepmin').value = ''; requestLoad(req.a, req.b); };
+document.querySelectorAll('#stepbox .ticks i').forEach((el, i) => el.onclick = () => {
+  if (el.classList.contains('off')) return;
+  $('step').value = i; userStep = STEPS[i]; requestLoad(req.a, req.b);
+});
+$('stepmin').onchange = () => {
+  const m = Math.floor(+$('stepmin').value);
+  if (!(m >= 1)) { $('stepmin').value = ''; return; }
+  if ((req.b - req.a) / (m * 60) < 2) { alert('범위보다 큰 간격이에요. 더 작게 입력해 주세요.'); return; }
+  userStep = m * 60; requestLoad(req.a, req.b);
+};
+const loadRecent = (h) => { const now = Math.floor(Date.now() / 1000); requestLoad(now - h * 3600, now); };
+$('apply').onclick = () => {
+  const a = new Date($('from').value).getTime() / 1000, b = new Date($('to').value).getTime() / 1000;
+  if (!(a < b)) { alert('끝 시각이 시작 시각보다 늦어야 해요.'); return; }
+  requestLoad(Math.floor(a), Math.floor(b));
+};
+document.querySelectorAll('.pre').forEach(btn => btn.onclick = () => loadRecent(+btn.dataset.h));
+addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); $('play').click(); } });
+
+resize(); loadRecent(24); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
